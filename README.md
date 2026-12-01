@@ -2,7 +2,7 @@
 
 A Trello-style project management tool: boards, lists and cards, drag-and-drop between lists, data saved per user, and an **AI board summary**.
 
-**Live:** _add the Vercel URL here_
+**Live:** https://trello-dashboard-pi.vercel.app
 
 ## Features
 
