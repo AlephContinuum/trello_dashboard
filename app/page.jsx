@@ -43,57 +43,68 @@ export default function Home() {
     }
   };
 
-  if (status === "loading") return <p className="p-8 text-gray-500">Loading…</p>;
+  if (status === "loading") return <p className="p-8 text-center text-sm text-gray-500">Loading…</p>;
 
   if (status === "unauthenticated") {
     return (
-      <section className="mx-auto flex max-w-xl flex-1 flex-col items-center justify-center gap-5 p-8 text-center">
-        <h1 className="text-4xl font-bold">Organize any project, one card at a time</h1>
-        <p className="text-gray-600">
-          Boards, lists and cards you can drag between columns, saved to your account, plus an AI summary of where
-          each board stands.
+      <section className="mx-auto flex max-w-3xl flex-1 flex-col items-center justify-center px-6 pb-24 text-center">
+        <h1 className="text-5xl font-extrabold leading-[1.15] sm:text-6xl">
+          Plan your projects
+          <br />
+          <span className="orange_gradient">one card at a time</span>
+        </h1>
+        <p className="mt-5 max-w-xl text-lg text-gray-600">
+          Boards, lists and cards you drag between columns. Everything is saved to your account, and an AI summary
+          tells you where each board stands.
         </p>
-        <button onClick={() => signIn("google")} className="rounded bg-[#0c66e4] px-5 py-2.5 font-medium text-white hover:bg-[#0055cc]">
+        <button onClick={() => signIn("google")} className="black_btn mt-8 px-6 py-2.5 text-base">
           Sign in with Google
         </button>
-        <p className="text-xs text-gray-500">New accounts start with a sample board.</p>
+        <p className="mt-3 text-xs text-gray-500">New accounts start with a sample board.</p>
       </section>
     );
   }
 
   return (
-    <section className="mx-auto w-full max-w-5xl p-6">
-      <h1 className="mb-4 text-xl font-semibold">Your boards</h1>
-      {message && <p role="alert" className="mb-4 rounded bg-red-50 p-3 text-sm text-red-700">{message}</p>}
+    <section className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-8">
+      <h1 className="text-3xl font-extrabold">Your boards</h1>
+      <p className="mt-1 text-sm text-gray-500">Open a board, or start a new one.</p>
+      {message && <p role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{message}</p>}
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
         {boards?.map((b) => (
           <Link
             key={b.id}
             href={`/boards/${b.id}`}
-            className="flex h-28 flex-col justify-between rounded-lg bg-gradient-to-br from-[#0c66e4] to-[#6e5dc6] p-3 text-white shadow hover:opacity-90"
+            className="panel group flex h-36 flex-col justify-between rounded-2xl p-5 transition-colors hover:border-black"
           >
-            <span className="font-semibold break-words">{b.title}</span>
-            <span className="text-xs opacity-80">{b.cardCount} cards</span>
+            <span className="line-clamp-2 text-lg font-semibold break-words">{b.title}</span>
+            <span className="flex items-center justify-between text-sm text-gray-500">
+              <span>
+                {b.cardCount} card{b.cardCount === 1 ? "" : "s"}
+                {b.updatedAt && ` · updated ${new Date(b.updatedAt).toLocaleDateString(undefined, { day: "numeric", month: "short" })}`}
+              </span>
+              <span aria-hidden="true" className="transition-transform group-hover:translate-x-1">→</span>
+            </span>
           </Link>
         ))}
 
-        <form onSubmit={create} className="flex h-28 flex-col justify-between rounded-lg bg-white p-3 shadow">
-          <label htmlFor="new-board" className="text-sm font-medium text-gray-700">Create a board</label>
+        <form onSubmit={create} className="flex h-36 flex-col justify-between rounded-2xl border border-dashed border-gray-300 p-5">
+          <label htmlFor="new-board" className="text-sm font-semibold">New board</label>
           <input
             id="new-board"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             maxLength={100}
-            placeholder="Board title"
-            className="rounded border border-gray-300 px-2 py-1 text-sm"
+            placeholder="e.g. Exam prep, Side project"
+            className="field"
           />
-          <button className="rounded bg-[#0c66e4] py-1 text-sm text-white hover:bg-[#0055cc] disabled:opacity-50" disabled={!title.trim() || creating}>
-            {creating ? "Creating…" : "Create"}
+          <button className="black_btn self-start" disabled={!title.trim() || creating}>
+            {creating ? "Creating…" : "Create board"}
           </button>
         </form>
       </div>
-      {boards === null && !message && <p className="mt-4 text-gray-500">Loading boards…</p>}
+      {boards === null && !message && <p className="mt-6 text-sm text-gray-500">Loading boards…</p>}
     </section>
   );
 }

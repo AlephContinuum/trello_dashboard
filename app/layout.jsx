@@ -10,10 +10,14 @@ export const metadata = {
 export default function RootLayout({ children }) {
   return (
     <html lang="en">
-      <body className="min-h-screen flex flex-col">
+      <body className="min-h-screen">
+        <div className="backdrop" />
+        <div className="wash" />
         <Provider>
-          <Nav />
-          <main className="flex-1 flex flex-col">{children}</main>
+          <div className="relative z-10 flex min-h-screen flex-col">
+            <Nav />
+            <main className="flex flex-1 flex-col">{children}</main>
+          </div>
         </Provider>
       </body>
     </html>

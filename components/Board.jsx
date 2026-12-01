@@ -117,90 +117,92 @@ export default function Board({ id }) {
     }
   };
 
-  if (status === "loading") return <p className="p-8 text-gray-500">Loading board…</p>;
+  if (status === "loading") return <p className="p-8 text-center text-sm text-gray-500">Loading board…</p>;
   if (status === "signin")
     return (
-      <p className="p-8">
-        Please{" "}
-        <button onClick={() => signIn("google")} className="text-[#0c66e4] underline">
-          sign in
-        </button>{" "}
-        to see this board.
-      </p>
+      <Notice text="Sign in to see this board.">
+        <button onClick={() => signIn("google")} className="black_btn">Sign in with Google</button>
+      </Notice>
     );
   if (status !== "ready")
     return (
-      <p className="p-8">
-        {status === "missing" ? "This board doesn't exist or isn't yours." : "Could not load the board."}{" "}
-        <Link href="/" className="text-[#0c66e4] underline">Back to your boards</Link>
-      </p>
+      <Notice text={status === "missing" ? "This board doesn't exist, or it isn't yours." : "Could not load the board."}>
+        <Link href="/" className="outline_btn">Back to your boards</Link>
+      </Notice>
     );
 
   const open = openCard && board.lists.find((l) => l.id === openCard.listId)?.cards.find((c) => c.id === openCard.cardId);
+  const saveState = saving ? "Saving…" : saveError ? "Not saved" : "All changes saved";
+  const dot = saving ? "bg-amber-400" : saveError ? "bg-red-500" : "bg-emerald-500";
 
   return (
-    <div className="flex flex-1 flex-col bg-gradient-to-br from-[#0c66e4] to-[#6e5dc6]">
+    <div className="flex flex-1 flex-col">
       {/* Board header */}
-      <div className="flex flex-wrap items-center gap-3 bg-black/15 px-4 py-2 text-white">
-        <Link href="/" className="text-sm hover:underline">← Boards</Link>
-        <EditableText
-          value={board.title}
-          max={LIMITS.title}
-          label="Board title"
-          onSave={(title) => change((b) => ({ ...b, title }))}
-          className="text-lg font-bold"
-          inputClassName="text-gray-900"
-        />
-        <span className="text-xs opacity-80" aria-live="polite">{saving ? "Saving…" : saveError ? "Not saved" : "All changes saved"}</span>
-        <div className="ml-auto flex gap-2">
-          <button
-            onClick={runSummary}
-            disabled={summary.state === "loading"}
-            className="rounded bg-white/20 px-3 py-1 text-sm hover:bg-white/30 disabled:opacity-60"
-          >
-            {summary.state === "loading" ? "Summarizing…" : "✨ AI summary"}
-          </button>
-          <button onClick={deleteBoard} className="rounded bg-white/20 px-3 py-1 text-sm hover:bg-red-500/70">
-            Delete board
-          </button>
-        </div>
-      </div>
-
-      {saveError && (
-        <div role="alert" className="flex items-center gap-3 bg-red-100 px-4 py-2 text-sm text-red-800">
-          {saveError}
-          <button onClick={() => location.reload()} className="underline">Reload board</button>
-        </div>
-      )}
-
-      {(summary.state === "done" || summary.state === "error") && (
-        <div className="mx-4 mt-3 max-w-3xl rounded-lg bg-white p-4 shadow" aria-live="polite">
-          <div className="mb-2 flex items-center justify-between">
-            <h2 className="font-semibold">✨ AI board summary</h2>
-            <button onClick={() => setSummary({ state: "idle", text: "" })} aria-label="Close summary" className="px-2 text-gray-500 hover:text-gray-900">
-              ✕
+      <div className="mx-auto w-full max-w-7xl px-4 pt-4 sm:px-8">
+        <Link href="/" className="text-sm text-gray-500 hover:text-black">← All boards</Link>
+        <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-3">
+          <EditableText
+            value={board.title}
+            max={LIMITS.title}
+            label="Board title"
+            onSave={(title) => change((b) => ({ ...b, title }))}
+            className="max-w-full text-2xl font-extrabold sm:text-3xl"
+          />
+          <span className="flex items-center gap-1.5 text-xs text-gray-500" aria-live="polite">
+            <span className={`h-2 w-2 rounded-full ${dot}`} aria-hidden="true" />
+            {saveState}
+          </span>
+          <div className="flex gap-2 sm:ml-auto">
+            <button onClick={runSummary} disabled={summary.state === "loading"} className="black_btn">
+              {summary.state === "loading" ? "Summarizing…" : "AI summary"}
             </button>
+            <button onClick={deleteBoard} className="outline_btn">Delete board</button>
           </div>
-          <p className={`whitespace-pre-wrap text-sm ${summary.state === "error" ? "text-red-700" : "text-gray-800"}`}>{summary.text}</p>
         </div>
-      )}
+
+        {saveError && (
+          <div role="alert" className="mt-4 flex flex-wrap items-center gap-x-3 rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-800">
+            {saveError}
+            <button onClick={() => location.reload()} className="font-medium underline">Reload board</button>
+          </div>
+        )}
+
+        {(summary.state === "done" || summary.state === "error") && (
+          <section className="panel mt-4 max-w-3xl rounded-2xl p-5" aria-live="polite" aria-label="AI board summary">
+            <div className="mb-2 flex items-center justify-between">
+              <h2 className="text-sm font-semibold uppercase tracking-wider text-gray-500">
+                <span className="orange_gradient">AI</span> summary
+              </h2>
+              <button onClick={() => setSummary({ state: "idle", text: "" })} aria-label="Close summary" className="rounded-full px-2 text-lg leading-none text-gray-400 hover:text-black">
+                ×
+              </button>
+            </div>
+            <p className={`whitespace-pre-wrap text-sm leading-relaxed ${summary.state === "error" ? "text-red-700" : "text-gray-700"}`}>{summary.text}</p>
+          </section>
+        )}
+      </div>
 
       {/* Lists */}
       <DragDropContext onDragEnd={onDragEnd}>
-        <div className="flex flex-1 items-start gap-3 overflow-x-auto p-4">
+        <div className="mx-auto flex w-full max-w-7xl flex-1 items-start gap-4 overflow-x-auto px-4 py-6 sm:px-8">
           {board.lists.map((list) => (
-            <section key={list.id} className="flex max-h-full w-72 shrink-0 flex-col rounded-xl bg-[#f1f2f4] p-2 shadow" aria-label={list.title}>
-              <div className="mb-2 flex items-center gap-1 px-1">
+            <section key={list.id} className="panel flex w-72 shrink-0 flex-col rounded-2xl p-3" aria-label={list.title}>
+              <div className="mb-2 flex items-center gap-2">
                 <EditableText
                   value={list.title}
                   max={LIMITS.title}
                   label="List title"
                   onSave={(title) => updateList(list.id, (l) => ({ ...l, title }))}
-                  className="flex-1 font-semibold text-sm"
+                  className="flex-1 text-sm font-semibold"
                 />
-                <span className="text-xs text-gray-500">{list.cards.length}</span>
-                <button onClick={() => deleteList(list)} aria-label={`Delete list ${list.title}`} className="rounded px-1.5 text-gray-500 hover:bg-gray-300">
-                  ✕
+                <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600">{list.cards.length}</span>
+                <button
+                  onClick={() => deleteList(list)}
+                  aria-label={`Delete list ${list.title}`}
+                  title="Delete list"
+                  className="rounded-full px-1.5 text-lg leading-none text-gray-400 hover:text-black"
+                >
+                  ×
                 </button>
               </div>
 
@@ -210,7 +212,7 @@ export default function Board({ id }) {
                     ref={provided.innerRef}
                     {...provided.droppableProps}
                     // min-h-10: an empty list still has a card-sized drop zone
-                    className={`min-h-10 space-y-2 rounded-lg p-0.5 ${snapshot.isDraggingOver ? "bg-blue-100" : ""}`}
+                    className={`min-h-10 space-y-2 rounded-xl transition-colors ${snapshot.isDraggingOver ? "bg-orange-50 outline-2 outline-dashed outline-orange-300" : ""}`}
                   >
                     {list.cards.map((card, index) => (
                       <Draggable key={card.id} draggableId={card.id} index={index}>
@@ -222,10 +224,12 @@ export default function Board({ id }) {
                             onClick={() => setOpenCard({ listId: list.id, cardId: card.id })}
                             // Space picks the card up for keyboard dragging; Enter opens it
                             onKeyDown={(e) => e.key === "Enter" && setOpenCard({ listId: list.id, cardId: card.id })}
-                            className={`cursor-pointer rounded-lg bg-white px-3 py-2 text-sm shadow-sm hover:ring-2 hover:ring-[#0c66e4] ${snapshot.isDragging ? "rotate-2 shadow-lg" : ""}`}
+                            className={`cursor-pointer rounded-xl border bg-white px-3.5 py-2.5 text-sm transition-colors hover:border-black ${
+                              snapshot.isDragging ? "rotate-1 border-black shadow-lg" : "border-gray-200"
+                            }`}
                           >
-                            <span className="break-words">{card.title}</span>
-                            {card.description && <span className="mt-1 block text-xs text-gray-500" title="Has a description">☰</span>}
+                            <span className="block font-medium break-words">{card.title}</span>
+                            {card.description && <span className="mt-1 line-clamp-2 block text-xs text-gray-500">{card.description}</span>}
                           </li>
                         )}
                       </Draggable>
@@ -247,12 +251,11 @@ export default function Board({ id }) {
           ))}
 
           {board.lists.length < LIMITS.lists && (
-            <div className="w-72 shrink-0 rounded-xl bg-white/25 p-2">
+            <div className="w-72 shrink-0 rounded-2xl border border-dashed border-gray-300 p-3">
               <AddForm
                 label="Add a list"
                 placeholder="List title"
                 max={LIMITS.title}
-                light
                 onAdd={(title) => change((b) => ({ ...b, lists: [...b.lists, { id: newId(), title, cards: [] }] }))}
               />
             </div>
@@ -276,8 +279,18 @@ export default function Board({ id }) {
   );
 }
 
+/** Centered message with one action, for sign-in and not-found states. */
+function Notice({ text, children }) {
+  return (
+    <div className="flex flex-1 flex-col items-center justify-center gap-4 p-8 text-center">
+      <p className="text-gray-600">{text}</p>
+      {children}
+    </div>
+  );
+}
+
 /** Text that turns into an input when clicked. Enter or leaving the field saves, Esc cancels. */
-function EditableText({ value, onSave, max, label, className = "", inputClassName = "" }) {
+function EditableText({ value, onSave, max, label, className = "" }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(value);
 
@@ -304,7 +317,7 @@ function EditableText({ value, onSave, max, label, className = "", inputClassNam
             setEditing(false);
           }
         }}
-        className={`min-w-0 rounded px-1 ${className} ${inputClassName}`}
+        className={`min-w-0 rounded-lg border border-black bg-white px-1.5 outline-none ${className}`}
       />
     );
 
@@ -315,7 +328,7 @@ function EditableText({ value, onSave, max, label, className = "", inputClassNam
         setEditing(true);
       }}
       title={`Rename (${label.toLowerCase()})`}
-      className={`min-w-0 truncate rounded px-1 text-left hover:bg-black/10 ${className}`}
+      className={`min-w-0 truncate rounded-lg border border-transparent px-1.5 text-left hover:border-gray-300 ${className}`}
     >
       {value}
     </button>
@@ -323,7 +336,7 @@ function EditableText({ value, onSave, max, label, className = "", inputClassNam
 }
 
 /** "+ Add …" button that opens a one-line form. */
-function AddForm({ label, placeholder, max, onAdd, light = false }) {
+function AddForm({ label, placeholder, max, onAdd }) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
 
@@ -336,10 +349,7 @@ function AddForm({ label, placeholder, max, onAdd, light = false }) {
 
   if (!open)
     return (
-      <button
-        onClick={() => setOpen(true)}
-        className={`mt-2 w-full rounded-lg px-2 py-1.5 text-left text-sm ${light ? "text-white hover:bg-white/20" : "text-gray-600 hover:bg-gray-300"}`}
-      >
+      <button onClick={() => setOpen(true)} className="mt-2 w-full rounded-xl px-2 py-2 text-left text-sm text-gray-500 hover:bg-white hover:text-black">
         + {label}
       </button>
     );
@@ -354,11 +364,11 @@ function AddForm({ label, placeholder, max, onAdd, light = false }) {
         placeholder={placeholder}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => e.key === "Escape" && setOpen(false)}
-        className="w-full rounded-lg border border-gray-300 bg-white px-2 py-1.5 text-sm text-gray-900"
+        className="field"
       />
-      <div className="flex gap-2">
-        <button className="rounded bg-[#0c66e4] px-3 py-1 text-sm text-white hover:bg-[#0055cc]">{label}</button>
-        <button type="button" onClick={() => setOpen(false)} className={`px-2 text-sm ${light ? "text-white" : "text-gray-600"}`}>
+      <div className="flex items-center gap-2">
+        <button className="black_btn">{label}</button>
+        <button type="button" onClick={() => setOpen(false)} className="px-2 text-sm text-gray-500 hover:text-black">
           Cancel
         </button>
       </div>
@@ -385,32 +395,28 @@ function CardModal({ card, listTitle, onClose, onSave, onDelete }) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 p-4 pt-20" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/30 p-4 pt-20 backdrop-blur-sm" onClick={onClose}>
       <form
         role="dialog"
         aria-modal="true"
         aria-labelledby="card-dialog-title"
         onSubmit={save}
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg space-y-3 rounded-xl bg-white p-5 shadow-xl"
+        className="w-full max-w-lg space-y-4 rounded-2xl border border-gray-200 bg-white p-6 shadow-xl"
       >
         <div className="flex items-center justify-between">
           <h2 id="card-dialog-title" className="text-sm text-gray-500">
-            Card in <strong>{listTitle}</strong>
+            In list <span className="font-semibold text-black">{listTitle}</span>
           </h2>
-          <button type="button" onClick={onClose} aria-label="Close" className="px-2 text-gray-500 hover:text-gray-900">✕</button>
+          <button type="button" onClick={onClose} aria-label="Close" className="rounded-full px-2 text-xl leading-none text-gray-400 hover:text-black">
+            ×
+          </button>
         </div>
-        <label className="block text-sm font-medium">
+        <label className="block text-sm font-semibold">
           Title
-          <input
-            autoFocus
-            value={title}
-            maxLength={LIMITS.cardTitle}
-            onChange={(e) => setTitle(e.target.value)}
-            className="mt-1 w-full rounded border border-gray-300 px-2 py-1.5 font-normal"
-          />
+          <input autoFocus value={title} maxLength={LIMITS.cardTitle} onChange={(e) => setTitle(e.target.value)} className="field mt-1.5 font-normal" />
         </label>
-        <label className="block text-sm font-medium">
+        <label className="block text-sm font-semibold">
           Description
           <textarea
             value={description}
@@ -418,22 +424,16 @@ function CardModal({ card, listTitle, onClose, onSave, onDelete }) {
             onChange={(e) => setDescription(e.target.value)}
             rows={6}
             placeholder="Add more detail…"
-            className="mt-1 w-full rounded border border-gray-300 px-2 py-1.5 font-normal"
+            className="field mt-1.5 font-normal"
           />
         </label>
-        <div className="flex justify-between">
-          <button
-            type="button"
-            onClick={() => confirm("Delete this card?") && onDelete()}
-            className="rounded px-3 py-1.5 text-sm text-red-700 hover:bg-red-50"
-          >
+        <div className="flex items-center justify-between pt-1">
+          <button type="button" onClick={() => confirm("Delete this card?") && onDelete()} className="text-sm text-red-600 hover:underline">
             Delete card
           </button>
           <div className="flex gap-2">
-            <button type="button" onClick={onClose} className="rounded px-3 py-1.5 text-sm hover:bg-gray-100">Cancel</button>
-            <button disabled={!title.trim()} className="rounded bg-[#0c66e4] px-4 py-1.5 text-sm text-white hover:bg-[#0055cc] disabled:opacity-50">
-              Save
-            </button>
+            <button type="button" onClick={onClose} className="outline_btn">Cancel</button>
+            <button disabled={!title.trim()} className="black_btn">Save</button>
           </div>
         </div>
       </form>
