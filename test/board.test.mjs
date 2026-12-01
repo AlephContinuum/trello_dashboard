@@ -1,6 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cleanBoard, moveCard, demoBoard, ValidationError } from "../lib/board.js";
+import { cleanBoard, moveCard, demoBoard, boardAsText, ValidationError } from "../lib/board.js";
+
+test("boardAsText is capped for the AI", () => {
+  const card = { id: "c", title: "t".repeat(300), description: "d".repeat(5000) };
+  const big = { lists: [{ id: "l", title: "L", cards: Array(200).fill(card) }] };
+  const text = boardAsText(big);
+  assert.ok(text.length < 12100 && text.endsWith("too long to send in full]"));
+  assert.ok(!boardAsText(demoBoard(() => "x")).includes("cut off"));
+});
 
 let n = 0;
 const newId = () => `id${n++}`;

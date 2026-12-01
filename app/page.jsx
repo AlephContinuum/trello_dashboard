@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { signIn, useSession } from "next-auth/react";
@@ -10,6 +10,8 @@ export default function Home() {
   const [boards, setBoards] = useState(null);
   const [title, setTitle] = useState("");
   const [message, setMessage] = useState("");
+  const [creating, setCreating] = useState(false);
+  const busy = useRef(false);
 
   useEffect(() => {
     if (status !== "authenticated") return;
@@ -21,15 +23,24 @@ export default function Home() {
 
   const create = async (e) => {
     e.preventDefault();
-    if (!title.trim()) return;
-    const res = await fetch("/api/boards", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ title }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) return setMessage(data.error || "Could not create the board");
-    router.push(`/boards/${data.id}`);
+    // A ref, not state: two very fast clicks can run before React re-renders
+    if (!title.trim() || busy.current) return;
+    busy.current = true;
+    setCreating(true);
+    try {
+      const res = await fetch("/api/boards", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Could not create the board");
+      router.push(`/boards/${data.id}`); // stays "creating" while the board page opens
+    } catch (err) {
+      setMessage(err instanceof TypeError ? "Could not reach the server" : err.message);
+      busy.current = false;
+      setCreating(false);
+    }
   };
 
   if (status === "loading") return <p className="p-8 text-gray-500">Loading…</p>;
@@ -77,8 +88,8 @@ export default function Home() {
             placeholder="Board title"
             className="rounded border border-gray-300 px-2 py-1 text-sm"
           />
-          <button className="rounded bg-[#0c66e4] py-1 text-sm text-white hover:bg-[#0055cc] disabled:opacity-50" disabled={!title.trim()}>
-            Create
+          <button className="rounded bg-[#0c66e4] py-1 text-sm text-white hover:bg-[#0055cc] disabled:opacity-50" disabled={!title.trim() || creating}>
+            {creating ? "Creating…" : "Create"}
           </button>
         </form>
       </div>

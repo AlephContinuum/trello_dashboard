@@ -21,6 +21,7 @@ export default function Board({ id }) {
   const boardRef = useRef(null); // latest board, so quick successive changes build on each other
   const queue = useRef(Promise.resolve()); // saves run one after another, in order
   const pending = useRef(0);
+  const unsaved = useRef(false); // last save failed; cleared by the next successful save (it sends the whole board)
 
   useEffect(() => {
     fetch(`/api/boards/${id}`)
@@ -36,10 +37,10 @@ export default function Board({ id }) {
       .catch(() => setStatus("error"));
   }, [id]);
 
-  // Warn before closing the tab while a change is still being saved
+  // Warn before closing the tab while a change is still being saved or failed to save
   useEffect(() => {
     const warn = (e) => {
-      if (pending.current > 0) e.preventDefault();
+      if (pending.current > 0 || unsaved.current) e.preventDefault();
     };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
@@ -60,9 +61,13 @@ export default function Board({ id }) {
           body: JSON.stringify({ title: next.title, lists: next.lists }),
         });
         if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Save failed");
+        unsaved.current = false;
         setSaveError("");
       } catch (e) {
-        setSaveError(`${e.message}. Your last change was not saved.`);
+        unsaved.current = true;
+        // fetch() throws a TypeError when the network is down
+        const reason = e instanceof TypeError ? "Could not reach the server" : e.message;
+        setSaveError(`${reason}. Your last change was not saved.`);
       } finally {
         pending.current -= 1;
         if (pending.current === 0) setSaving(false);
@@ -76,6 +81,9 @@ export default function Board({ id }) {
   const onDragEnd = ({ source, destination }) => {
     if (!destination) return;
     if (source.droppableId === destination.droppableId && source.index === destination.index) return;
+    // The server rejects a list over the card limit, so a card dropped into a full list snaps back
+    const target = boardRef.current.lists.find((l) => l.id === destination.droppableId);
+    if (source.droppableId !== destination.droppableId && target.cards.length >= LIMITS.cards) return;
     change((b) => ({
       ...b,
       lists: moveCard(b.lists, { listId: source.droppableId, index: source.index }, { listId: destination.droppableId, index: destination.index }),
@@ -83,7 +91,8 @@ export default function Board({ id }) {
   };
 
   const deleteList = (list) => {
-    if (list.cards.length && !confirm(`Delete "${list.title}" and its ${list.cards.length} cards?`)) return;
+    const n = list.cards.length;
+    if (n && !confirm(`Delete "${list.title}" and its ${n} card${n === 1 ? "" : "s"}?`)) return;
     change((b) => ({ ...b, lists: b.lists.filter((l) => l.id !== list.id) }));
   };
 
@@ -142,7 +151,7 @@ export default function Board({ id }) {
           className="text-lg font-bold"
           inputClassName="text-gray-900"
         />
-        <span className="text-xs opacity-80" aria-live="polite">{saving ? "Saving…" : "All changes saved"}</span>
+        <span className="text-xs opacity-80" aria-live="polite">{saving ? "Saving…" : saveError ? "Not saved" : "All changes saved"}</span>
         <div className="ml-auto flex gap-2">
           <button
             onClick={runSummary}
@@ -200,7 +209,8 @@ export default function Board({ id }) {
                   <ul
                     ref={provided.innerRef}
                     {...provided.droppableProps}
-                    className={`min-h-2 space-y-2 rounded-lg p-0.5 ${snapshot.isDraggingOver ? "bg-blue-100" : ""}`}
+                    // min-h-10: an empty list still has a card-sized drop zone
+                    className={`min-h-10 space-y-2 rounded-lg p-0.5 ${snapshot.isDraggingOver ? "bg-blue-100" : ""}`}
                   >
                     {list.cards.map((card, index) => (
                       <Draggable key={card.id} draggableId={card.id} index={index}>

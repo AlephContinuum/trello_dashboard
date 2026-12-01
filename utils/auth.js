@@ -19,10 +19,17 @@ export const authOptions = {
     async signIn({ profile }) {
       try {
         await connectToDB();
-        const exists = await User.exists({ email: profile.email });
-        if (!exists) {
-          const user = await User.create({ email: profile.email, name: profile.name, image: profile.picture });
-          await Board.create({ owner: user._id, ...demoBoard(randomUUID) });
+        // Upsert: two tabs finishing their first login at once can't create the user twice
+        const result = await User.findOneAndUpdate(
+          { email: profile.email },
+          { $setOnInsert: { email: profile.email, name: profile.name, image: profile.picture } },
+          { upsert: true, new: true, includeResultMetadata: true }
+        );
+        if (!result.lastErrorObject?.updatedExisting) {
+          // The sample board is a nice-to-have: if it fails, still let the user in
+          await Board.create({ owner: result.value._id, ...demoBoard(randomUUID) }).catch((error) =>
+            console.error("Sample board failed:", error.message)
+          );
         }
         return true;
       } catch (error) {
