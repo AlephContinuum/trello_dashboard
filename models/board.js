@@ -11,6 +11,8 @@ const CardSchema = new Schema(
     // Calendar days as "YYYY-MM-DD" strings (not Date objects), so no time zone can shift them
     targetDate: { type: String, default: "" },
     dueDate: { type: String, default: "" },
+    // The id of the person doing this card (the owner or a member), or "" for nobody
+    assignee: { type: String, default: "" },
   },
   { _id: false }
 );
@@ -26,14 +28,26 @@ const ListSchema = new Schema(
   { _id: false }
 );
 
+// People the owner shared the board with. The owner is not in this list.
+const MemberSchema = new Schema(
+  {
+    user: { type: Schema.Types.ObjectId, ref: "User", required: true },
+    role: { type: String, enum: ["member", "viewer"], required: true },
+  },
+  { _id: false }
+);
+
 const BoardSchema = new Schema(
   {
     owner: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
     title: { type: String, required: true },
+    members: { type: [MemberSchema], default: [] },
     lists: [ListSchema],
   },
   { timestamps: true }
 );
+// "Boards shared with me" is a lookup by member
+BoardSchema.index({ "members.user": 1 });
 
 const Board = models.Board || model("Board", BoardSchema);
 

@@ -4,18 +4,26 @@ import Board from "@models/board";
 import { connectToDB } from "@utils/database";
 import { getSessionUserId } from "@utils/auth";
 import { cleanTitle, ValidationError } from "@lib/board";
-import { json, error, toClient } from "@utils/api";
+import { roleOf } from "@lib/access";
+import { json, error, toClient, visibleTo } from "@utils/api";
 
 const MAX_BOARDS = 50;
 
-// GET /api/boards: the signed-in user's boards, newest first
+// GET /api/boards: boards the signed-in user owns or was added to, newest first
 export async function GET() {
   const userId = await getSessionUserId();
   if (!userId) return error("Please sign in", 401);
   try {
     await connectToDB();
-    const boards = await Board.find({ owner: userId }).sort({ updatedAt: -1 }).lean();
-    return json(boards.map((b) => ({ ...toClient(b), lists: undefined, cardCount: b.lists.reduce((n, l) => n + l.cards.length, 0) })));
+    const boards = await Board.find(visibleTo(userId)).sort({ updatedAt: -1 }).lean();
+    return json(
+      boards.map((b) => ({
+        ...toClient(b),
+        lists: undefined,
+        role: roleOf(b, userId),
+        cardCount: b.lists.reduce((n, l) => n + l.cards.length, 0),
+      }))
+    );
   } catch (e) {
     console.error(e);
     return error("Could not load boards", 500);

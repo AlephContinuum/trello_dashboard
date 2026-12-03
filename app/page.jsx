@@ -78,7 +78,14 @@ export default function Home() {
             href={`/boards/${b.id}`}
             className="panel group flex h-36 flex-col justify-between rounded-2xl p-5 transition-colors hover:border-black"
           >
-            <span className="line-clamp-2 text-lg font-semibold break-words">{b.title}</span>
+            <span className="flex items-start justify-between gap-2">
+              <span className="line-clamp-2 text-lg font-semibold break-words">{b.title}</span>
+              {(b.role === "member" || b.role === "viewer") && (
+                <span className="shrink-0 rounded-full border border-gray-200 bg-white px-2 py-0.5 text-xs font-medium text-gray-600">
+                  {b.role === "viewer" ? "View only" : "Shared"}
+                </span>
+              )}
+            </span>
             <span className="flex items-center justify-between text-sm text-gray-500">
               <span>
                 {b.cardCount} card{b.cardCount === 1 ? "" : "s"}

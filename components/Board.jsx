@@ -17,11 +17,13 @@ export default function Board({ id }) {
   const [saveError, setSaveError] = useState("");
   const [openCard, setOpenCard] = useState(null); // { listId, cardId }
   const [summary, setSummary] = useState({ state: "idle", text: "" }); // idle | loading | done | error
+  const [sharing, setSharing] = useState(false);
 
   const boardRef = useRef(null); // latest board, so quick successive changes build on each other
   const queue = useRef(Promise.resolve()); // saves run one after another, in order
   const pending = useRef(0);
   const unsaved = useRef(false); // last save failed; cleared by the next successful save (it sends the whole board)
+  const version = useRef(null); // updatedAt of the last save we know about, so others' newer saves aren't overwritten
 
   useEffect(() => {
     fetch(`/api/boards/${id}`)
@@ -30,6 +32,7 @@ export default function Board({ id }) {
         if (res.status === 404) return setStatus("missing");
         if (!res.ok) return setStatus("error");
         const data = await res.json();
+        version.current = data.updatedAt;
         boardRef.current = data;
         setBoard(data);
         setStatus("ready");
@@ -58,9 +61,12 @@ export default function Board({ id }) {
         const res = await fetch(`/api/boards/${id}`, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ title: next.title, lists: next.lists }),
+          // Read version at send time: the save before this one may have just updated it
+          body: JSON.stringify({ title: next.title, lists: next.lists, version: version.current }),
         });
-        if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Save failed");
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || "Save failed");
+        version.current = data.updatedAt;
         unsaved.current = false;
         setSaveError("");
       } catch (e) {
@@ -104,6 +110,24 @@ export default function Board({ id }) {
     else setSaveError("Could not delete the board");
   };
 
+  const leaveBoard = async () => {
+    if (!confirm(`Leave "${board.title}"? The owner would have to share it again.`)) return;
+    await queue.current;
+    const res = await fetch(`/api/boards/${id}/members`, {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ userId: board.me }),
+    }).catch(() => null);
+    if (res?.ok) router.push("/");
+    else setSaveError("Could not leave the board");
+  };
+
+  // Sharing isn't part of the saved board, so it updates state directly (no PUT)
+  const setPeople = (people) => {
+    boardRef.current = { ...boardRef.current, people };
+    setBoard(boardRef.current);
+  };
+
   const runSummary = async () => {
     setSummary({ state: "loading", text: "" });
     await queue.current; // summarize what is saved, including the latest changes
@@ -131,7 +155,7 @@ export default function Board({ id }) {
     );
   if (status !== "ready")
     return (
-      <Notice text={status === "missing" ? "This board doesn't exist, or it isn't yours." : "Could not load the board."}>
+      <Notice text={status === "missing" ? "This board doesn't exist, or it isn't shared with you." : "Could not load the board."}>
         <Link href="/" className="outline_btn">Back to your boards</Link>
       </Notice>
     );
@@ -140,6 +164,9 @@ export default function Board({ id }) {
   const saveState = saving ? "Saving…" : saveError ? "Not saved" : "All changes saved";
   const dot = saving ? "bg-amber-400" : saveError ? "bg-red-500" : "bg-emerald-500";
   const today = todayLocal();
+  const canEdit = board.role !== "viewer";
+  const isOwner = board.role === "owner";
+  const person = (userId) => board.people.find((p) => p.id === userId);
 
   return (
     <div className="flex flex-1 flex-col">
@@ -152,17 +179,33 @@ export default function Board({ id }) {
             max={LIMITS.title}
             label="Board title"
             onSave={(title) => change((b) => ({ ...b, title }))}
+            readOnly={!canEdit}
             className="max-w-full text-2xl font-extrabold sm:text-3xl"
           />
+          {!isOwner && (
+            <span className="rounded-full border border-gray-200 bg-white px-2.5 py-0.5 text-xs font-medium text-gray-600">
+              {canEdit ? "Shared with you" : "View only"}
+            </span>
+          )}
           <span className="flex items-center gap-1.5 text-xs text-gray-500" aria-live="polite">
             <span className={`h-2 w-2 rounded-full ${dot}`} aria-hidden="true" />
             {saveState}
           </span>
-          <div className="flex gap-2 sm:ml-auto">
+          <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
+            <People people={board.people} />
             <button onClick={runSummary} disabled={summary.state === "loading"} className="black_btn">
               {summary.state === "loading" ? "Summarizing…" : "AI summary"}
             </button>
-            <button onClick={deleteBoard} className="outline_btn">Delete board</button>
+            {isOwner && (
+              <button onClick={() => setSharing(true)} className="outline_btn">
+                Share
+              </button>
+            )}
+            {isOwner ? (
+              <button onClick={deleteBoard} className="outline_btn">Delete board</button>
+            ) : (
+              <button onClick={leaveBoard} className="outline_btn">Leave board</button>
+            )}
           </div>
         </div>
 
@@ -200,26 +243,31 @@ export default function Board({ id }) {
                   max={LIMITS.title}
                   label="List title"
                   onSave={(title) => updateList(list.id, (l) => ({ ...l, title }))}
+                  readOnly={!canEdit}
                   className="flex-1 text-sm font-semibold"
                 />
                 <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600">{list.cards.length}</span>
-                <button
-                  onClick={() => updateList(list.id, (l) => ({ ...l, isDone: !isDoneList(l) }))}
-                  aria-pressed={isDoneList(list)}
-                  aria-label={`Done column: ${list.title}`}
-                  title={isDoneList(list) ? "Done column: its cards never show as late. Click to unmark." : "Mark as the Done column"}
-                  className={`rounded-full px-1.5 text-sm leading-none ${isDoneList(list) ? "font-bold text-emerald-700" : "text-gray-500 hover:text-black"}`}
-                >
-                  ✓
-                </button>
-                <button
-                  onClick={() => deleteList(list)}
-                  aria-label={`Delete list ${list.title}`}
-                  title="Delete list"
-                  className="rounded-full px-1.5 text-lg leading-none text-gray-500 hover:text-black"
-                >
-                  ×
-                </button>
+                {canEdit && (
+                  <>
+                    <button
+                      onClick={() => updateList(list.id, (l) => ({ ...l, isDone: !isDoneList(l) }))}
+                      aria-pressed={isDoneList(list)}
+                      aria-label={`Done column: ${list.title}`}
+                      title={isDoneList(list) ? "Done column: its cards never show as late. Click to unmark." : "Mark as the Done column"}
+                      className={`rounded-full px-1.5 text-sm leading-none ${isDoneList(list) ? "font-bold text-emerald-700" : "text-gray-500 hover:text-black"}`}
+                    >
+                      ✓
+                    </button>
+                    <button
+                      onClick={() => deleteList(list)}
+                      aria-label={`Delete list ${list.title}`}
+                      title="Delete list"
+                      className="rounded-full px-1.5 text-lg leading-none text-gray-500 hover:text-black"
+                    >
+                      ×
+                    </button>
+                  </>
+                )}
               </div>
 
               <Droppable droppableId={list.id}>
@@ -231,12 +279,15 @@ export default function Board({ id }) {
                     className={`min-h-10 space-y-2 rounded-xl transition-colors ${snapshot.isDraggingOver ? "bg-orange-50 outline-2 outline-dashed outline-orange-300" : ""}`}
                   >
                     {list.cards.map((card, index) => (
-                      <Draggable key={card.id} draggableId={card.id} index={index}>
+                      <Draggable key={card.id} draggableId={card.id} index={index} isDragDisabled={!canEdit}>
                         {(provided, snapshot) => (
                           <li
                             ref={provided.innerRef}
                             {...provided.draggableProps}
                             {...provided.dragHandleProps}
+                            // The drag library drops these when dragging is off (viewers), but viewers still open cards
+                            tabIndex={0}
+                            role="button"
                             onClick={() => setOpenCard({ listId: list.id, cardId: card.id })}
                             // Space picks the card up for keyboard dragging; Enter opens it
                             onKeyDown={(e) => e.key === "Enter" && setOpenCard({ listId: list.id, cardId: card.id })}
@@ -246,7 +297,7 @@ export default function Board({ id }) {
                           >
                             <span className="block font-medium break-words">{card.title}</span>
                             {card.description && <span className="mt-1 line-clamp-2 block text-xs text-gray-500">{card.description}</span>}
-                            <CardBadges card={card} done={isDoneList(list)} today={today} />
+                            <CardBadges card={card} done={isDoneList(list)} today={today} assignee={person(card.assignee)} />
                           </li>
                         )}
                       </Draggable>
@@ -256,20 +307,23 @@ export default function Board({ id }) {
                 )}
               </Droppable>
 
-              {list.cards.length < LIMITS.cards && (
+              {canEdit && list.cards.length < LIMITS.cards && (
                 <AddForm
                   label="Add a card"
                   placeholder="Card title"
                   max={LIMITS.cardTitle}
                   onAdd={(title) =>
-                    updateCards(list.id, (cards) => [...cards, { id: newId(), title, description: "", priority: "normal", targetDate: "", dueDate: "" }])
+                    updateCards(list.id, (cards) => [
+                      ...cards,
+                      { id: newId(), title, description: "", priority: "normal", targetDate: "", dueDate: "", assignee: "" },
+                    ])
                   }
                 />
               )}
             </section>
           ))}
 
-          {board.lists.length < LIMITS.lists && (
+          {canEdit && board.lists.length < LIMITS.lists && (
             <div className="w-72 shrink-0 rounded-2xl border border-dashed border-gray-300 p-3">
               <AddForm
                 label="Add a list"
@@ -286,6 +340,8 @@ export default function Board({ id }) {
         <CardModal
           card={open}
           listTitle={board.lists.find((l) => l.id === openCard.listId).title}
+          people={board.people}
+          readOnly={!canEdit}
           onClose={() => setOpenCard(null)}
           onSave={(patch) => updateCards(openCard.listId, (cards) => cards.map((c) => (c.id === open.id ? { ...c, ...patch } : c)))}
           onDelete={() => {
@@ -294,6 +350,8 @@ export default function Board({ id }) {
           }}
         />
       )}
+
+      {sharing && <ShareModal boardId={id} people={board.people} onPeople={setPeople} onClose={() => setSharing(false)} />}
     </div>
   );
 }
@@ -305,8 +363,8 @@ const TONES = {
 };
 const shortDay = (d) => new Date(`${d}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" });
 
-/** Small chips under a card: Urgent/High, the due date (red when overdue, amber when due soon), Behind plan. */
-function CardBadges({ card, done, today }) {
+/** Small chips under a card: Urgent/High, the due date (red when overdue, amber when due soon), Behind plan, and who's on it. */
+function CardBadges({ card, done, today, assignee }) {
   const s = cardStatus(card, done, today);
   const chip = (key, tone, text) => (
     <span key={key} className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${TONES[tone]}`}>
@@ -319,6 +377,11 @@ function CardBadges({ card, done, today }) {
     card.dueDate &&
       chip("due", s.overdue ? "danger" : s.dueSoon ? "warning" : "quiet", `${s.overdue ? "Overdue · " : "Due "}${shortDay(card.dueDate)}`),
     s.behindPlan && !s.overdue && chip("plan", "warning", "Behind plan"),
+    assignee && (
+      <span key="who" className="ml-auto">
+        <Avatar person={assignee} small />
+      </span>
+    ),
   ].filter(Boolean);
   return chips.length ? <span className="mt-2 flex flex-wrap gap-1.5">{chips}</span> : null;
 }
@@ -334,7 +397,7 @@ function Notice({ text, children }) {
 }
 
 /** Text that turns into an input when clicked. Enter or leaving the field saves, Esc cancels. */
-function EditableText({ value, onSave, max, label, className = "" }) {
+function EditableText({ value, onSave, max, label, readOnly, className = "" }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(value);
 
@@ -344,6 +407,8 @@ function EditableText({ value, onSave, max, label, className = "" }) {
     if (trimmed && trimmed !== value) onSave(trimmed);
     else setDraft(value);
   };
+
+  if (readOnly) return <span className={`min-w-0 truncate px-1.5 ${className}`}>{value}</span>;
 
   if (editing)
     return (
@@ -420,96 +485,266 @@ function AddForm({ label, placeholder, max, onAdd }) {
   );
 }
 
-/** Card details: edit the title and description, or delete the card. */
-function CardModal({ card, listTitle, onClose, onSave, onDelete }) {
-  const [title, setTitle] = useState(card.title);
-  const [description, setDescription] = useState(card.description);
-  // Cards saved before these fields existed come back without them
-  const [priority, setPriority] = useState(card.priority ?? "normal");
-  const [targetDate, setTargetDate] = useState(card.targetDate ?? "");
-  const [dueDate, setDueDate] = useState(card.dueDate ?? "");
-
+/** Dimmed overlay with a dialog box. Click outside or Esc closes it. */
+function Modal({ onClose, labelledBy, children }) {
   useEffect(() => {
     const onKey = (e) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
+  return (
+    // overflow-y-auto: on a short screen (sideways phone, keyboard open) the dialog scrolls, so its buttons stay reachable
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/30 p-4 backdrop-blur-sm sm:pt-20" onClick={onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={labelledBy}
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-lg rounded-2xl border border-gray-200 bg-white p-6 shadow-xl"
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
+
+const CloseButton = ({ onClick }) => (
+  <button type="button" onClick={onClick} aria-label="Close" className="rounded-full px-2 text-xl leading-none text-gray-500 hover:text-black">
+    ×
+  </button>
+);
+
+const displayName = (p) => p.name || p.email || "Someone";
+
+/** A person's Google photo, or their initial when there is none. */
+function Avatar({ person, small }) {
+  const size = small ? "h-5 w-5 text-[10px]" : "h-7 w-7 text-xs";
+  const label = displayName(person);
+  return person.image ? (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={person.image} alt={label} title={label} referrerPolicy="no-referrer" className={`${size} rounded-full ring-2 ring-white`} />
+  ) : (
+    <span role="img" aria-label={label} title={label} className={`${size} inline-flex items-center justify-center rounded-full bg-orange-100 font-semibold text-orange-800 ring-2 ring-white`}>
+      {label[0].toUpperCase()}
+    </span>
+  );
+}
+
+/** Overlapping photos of everyone on the board, shown only when it's shared. */
+function People({ people }) {
+  if (people.length < 2) return null;
+  return (
+    <span className="mr-1 flex -space-x-2" aria-label={`${people.length} people on this board`}>
+      {people.slice(0, 5).map((p) => (
+        <Avatar key={p.id} person={p} />
+      ))}
+      {people.length > 5 && <span className="pl-3 text-xs text-gray-500">+{people.length - 5}</span>}
+    </span>
+  );
+}
+
+const ROLE_HELP = { member: "can edit", viewer: "can only view" };
+
+/** Owner only: add people by email, change their role, or remove them. */
+function ShareModal({ boardId, people, onPeople, onClose }) {
+  const [email, setEmail] = useState("");
+  const [role, setRole] = useState("member");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+
+  const call = async (method, body) => {
+    setBusy(true);
+    setMessage("");
+    try {
+      const res = await fetch(`/api/boards/${boardId}/members`, {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Could not update sharing");
+      onPeople(data.people);
+      return true;
+    } catch (e) {
+      setMessage(e instanceof TypeError ? "Could not reach the server" : e.message);
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const add = async (e) => {
+    e.preventDefault();
+    if (email.trim() && (await call("POST", { email: email.trim(), role }))) setEmail("");
+  };
+
+  return (
+    <Modal onClose={onClose} labelledBy="share-title">
+      <div className="flex items-center justify-between">
+        <h2 id="share-title" className="text-lg font-bold">Share this board</h2>
+        <CloseButton onClick={onClose} />
+      </div>
+
+      <form onSubmit={add} className="mt-4 flex flex-wrap gap-2">
+        <input
+          type="email"
+          required
+          aria-label="Email address"
+          placeholder="name@example.com"
+          value={email}
+          maxLength={254}
+          onChange={(e) => setEmail(e.target.value)}
+          className="field min-w-0 flex-1"
+        />
+        <select aria-label="Role for the new person" value={role} onChange={(e) => setRole(e.target.value)} className="field w-auto">
+          <option value="member">Member</option>
+          <option value="viewer">Viewer</option>
+        </select>
+        <button disabled={busy || !email.trim()} className="black_btn">Add</button>
+      </form>
+      <p className="mt-2 text-xs text-gray-500">
+        Members can edit cards and lists; viewers can only look. People need to have signed in once before you can add them.
+      </p>
+      {message && <p role="alert" className="mt-3 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{message}</p>}
+
+      <ul className="mt-5 divide-y divide-gray-100" aria-label="People on this board">
+        {people.map((p) => (
+          <li key={p.id} className="flex items-center gap-3 py-2.5">
+            <Avatar person={p} />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-medium">{displayName(p)}</span>
+              <span className="block truncate text-xs text-gray-500">{p.email}</span>
+            </span>
+            {p.role === "owner" ? (
+              <span className="text-xs font-medium text-gray-500">Owner</span>
+            ) : (
+              <>
+                <select
+                  aria-label={`Role for ${displayName(p)}`}
+                  title={ROLE_HELP[p.role]}
+                  value={p.role}
+                  disabled={busy}
+                  onChange={(e) => call("POST", { email: p.email, role: e.target.value })}
+                  className="rounded-lg border border-gray-200 bg-white px-2 py-1 text-xs"
+                >
+                  <option value="member">Member</option>
+                  <option value="viewer">Viewer</option>
+                </select>
+                <button
+                  disabled={busy}
+                  onClick={() => confirm(`Remove ${displayName(p)} from this board?`) && call("DELETE", { userId: p.id })}
+                  aria-label={`Remove ${displayName(p)}`}
+                  className="rounded-full px-1.5 text-lg leading-none text-gray-500 hover:text-black"
+                >
+                  ×
+                </button>
+              </>
+            )}
+          </li>
+        ))}
+      </ul>
+    </Modal>
+  );
+}
+
+/** Card details: edit the title, description, assignee, priority and dates, or delete the card. Read-only for viewers. */
+function CardModal({ card, listTitle, people, readOnly, onClose, onSave, onDelete }) {
+  const [title, setTitle] = useState(card.title);
+  const [description, setDescription] = useState(card.description);
+  // Cards saved before these fields existed come back without them
+  const [priority, setPriority] = useState(card.priority ?? "normal");
+  const [targetDate, setTargetDate] = useState(card.targetDate ?? "");
+  const [dueDate, setDueDate] = useState(card.dueDate ?? "");
+  // Someone removed from the board shows as unassigned
+  const [assignee, setAssignee] = useState(people.some((p) => p.id === card.assignee) ? card.assignee : "");
+
   const save = (e) => {
     e.preventDefault();
-    if (!title.trim()) return;
-    onSave({ title: title.trim(), description, priority, targetDate, dueDate });
+    if (readOnly || !title.trim()) return;
+    onSave({ title: title.trim(), description, priority, targetDate, dueDate, assignee });
     onClose();
   };
 
   return (
-    // overflow-y-auto: on a short screen (sideways phone, keyboard open) the dialog scrolls, so Save stays reachable
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/30 p-4 backdrop-blur-sm sm:pt-20" onClick={onClose}>
-      <form
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="card-dialog-title"
-        onSubmit={save}
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg space-y-4 rounded-2xl border border-gray-200 bg-white p-6 shadow-xl"
-      >
+    <Modal onClose={onClose} labelledBy="card-dialog-title">
+      <form onSubmit={save} className="space-y-4">
         <div className="flex items-center justify-between">
           <h2 id="card-dialog-title" className="text-sm text-gray-500">
             In list <span className="font-semibold text-black">{listTitle}</span>
+            {readOnly && " · view only"}
           </h2>
-          <button type="button" onClick={onClose} aria-label="Close" className="rounded-full px-2 text-xl leading-none text-gray-500 hover:text-black">
-            ×
-          </button>
+          <CloseButton onClick={onClose} />
         </div>
-        <label className="block text-sm font-semibold">
-          Title
-          <input autoFocus value={title} maxLength={LIMITS.cardTitle} onChange={(e) => setTitle(e.target.value)} className="field mt-1.5 font-normal" />
-        </label>
-        <label className="block text-sm font-semibold">
-          Description
-          <textarea
-            value={description}
-            maxLength={LIMITS.description}
-            onChange={(e) => setDescription(e.target.value)}
-            rows={5}
-            placeholder="Add more detail…"
-            className="field mt-1.5 font-normal"
-          />
-        </label>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        {/* A disabled fieldset makes every field inside read-only in one place */}
+        <fieldset disabled={readOnly} className="space-y-4">
           <label className="block text-sm font-semibold">
-            Priority
-            <select value={priority} onChange={(e) => setPriority(e.target.value)} className="field mt-1.5 font-normal">
-              {PRIORITIES.map((p) => (
-                <option key={p} value={p}>
-                  {p[0].toUpperCase() + p.slice(1)}
-                </option>
-              ))}
-            </select>
+            Title
+            <input autoFocus={!readOnly} value={title} maxLength={LIMITS.cardTitle} onChange={(e) => setTitle(e.target.value)} className="field mt-1.5 font-normal" />
           </label>
           <label className="block text-sm font-semibold">
-            Target date
-            <input type="date" value={targetDate} onChange={(e) => setTargetDate(e.target.value)} className="field mt-1.5 font-normal" />
+            Description
+            <textarea
+              value={description}
+              maxLength={LIMITS.description}
+              onChange={(e) => setDescription(e.target.value)}
+              rows={5}
+              placeholder={readOnly ? "" : "Add more detail…"}
+              className="field mt-1.5 font-normal"
+            />
           </label>
-          <label className="block text-sm font-semibold">
-            Due date
-            <input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} className="field mt-1.5 font-normal" />
-          </label>
-        </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <label className="block text-sm font-semibold">
+              Assigned to
+              <select value={assignee} onChange={(e) => setAssignee(e.target.value)} className="field mt-1.5 font-normal">
+                <option value="">Nobody</option>
+                {people.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {displayName(p)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block text-sm font-semibold">
+              Priority
+              <select value={priority} onChange={(e) => setPriority(e.target.value)} className="field mt-1.5 font-normal">
+                {PRIORITIES.map((p) => (
+                  <option key={p} value={p}>
+                    {p[0].toUpperCase() + p.slice(1)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block text-sm font-semibold">
+              Target date
+              <input type="date" value={targetDate} onChange={(e) => setTargetDate(e.target.value)} className="field mt-1.5 font-normal" />
+            </label>
+            <label className="block text-sm font-semibold">
+              Due date
+              <input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} className="field mt-1.5 font-normal" />
+            </label>
+          </div>
+        </fieldset>
         <p className="-mt-1 text-xs text-gray-500">
           Target date is when you plan to finish; due date is the hard deadline.
           {targetDate && dueDate && targetDate > dueDate && <span className="text-amber-800"> The target is after the deadline.</span>}
         </p>
-        <div className="flex items-center justify-between pt-1">
-          <button type="button" onClick={() => confirm("Delete this card?") && onDelete()} className="text-sm text-red-600 hover:underline">
-            Delete card
-          </button>
-          <div className="flex gap-2">
-            <button type="button" onClick={onClose} className="outline_btn">Cancel</button>
-            <button disabled={!title.trim()} className="black_btn">Save</button>
+        {readOnly ? (
+          <div className="flex justify-end pt-1">
+            <button type="button" onClick={onClose} className="outline_btn">Close</button>
           </div>
-        </div>
+        ) : (
+          <div className="flex items-center justify-between pt-1">
+            <button type="button" onClick={() => confirm("Delete this card?") && onDelete()} className="text-sm text-red-600 hover:underline">
+              Delete card
+            </button>
+            <div className="flex gap-2">
+              <button type="button" onClick={onClose} className="outline_btn">Cancel</button>
+              <button disabled={!title.trim()} className="black_btn">Save</button>
+            </div>
+          </div>
+        )}
       </form>
-    </div>
+    </Modal>
   );
 }

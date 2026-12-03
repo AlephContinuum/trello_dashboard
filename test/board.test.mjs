@@ -24,7 +24,7 @@ test("dates: addDays crosses months and years, todayLocal uses local time", () =
 test("cleanBoard checks priority and dates, and keeps the Done flag", () => {
   const board = (card, list = {}) => ({ title: "B", lists: [{ id: "l1", title: "L", cards: [{ id: "c1", title: "C", ...card }], ...list }] });
   const out = cleanBoard(board({ priority: "urgent", dueDate: "2026-12-31", targetDate: "" })).lists[0];
-  assert.deepEqual(out.cards[0], { id: "c1", title: "C", description: "", priority: "urgent", targetDate: "", dueDate: "2026-12-31" });
+  assert.deepEqual(out.cards[0], { id: "c1", title: "C", description: "", priority: "urgent", targetDate: "", dueDate: "2026-12-31", assignee: "" });
   assert.equal(out.isDone, false);
   for (const bad of [{ priority: "panic" }, { dueDate: "2026-02-31" }, { dueDate: "31/12/2026" }, { targetDate: 20261231 }]) {
     assert.throws(() => cleanBoard(board(bad)), ValidationError);

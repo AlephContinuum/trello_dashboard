@@ -1,6 +1,7 @@
 import "./globals.css";
 import Provider from "@components/provider";
 import Nav from "@components/Nav";
+import Chat from "@components/Chat";
 
 export const metadata = {
   title: "Trello Dashboard",
@@ -17,6 +18,8 @@ export default function RootLayout({ children }) {
           <div className="relative z-10 flex min-h-screen flex-col">
             <Nav />
             <main className="flex flex-1 flex-col">{children}</main>
+            {/* Inside the z-10 layer, so card and share dialogs (z-50) cover the chat (z-40) */}
+            <Chat />
           </div>
         </Provider>
       </body>
