@@ -186,7 +186,8 @@ export default function Board({ id }) {
       <DragDropContext onDragEnd={onDragEnd}>
         <div className="mx-auto flex w-full max-w-7xl flex-1 items-start gap-4 overflow-x-auto px-4 py-6 sm:px-8">
           {board.lists.map((list) => (
-            <section key={list.id} className="panel flex w-72 shrink-0 flex-col rounded-2xl p-3" aria-label={list.title}>
+            // No .panel here: its backdrop-filter re-anchors the dragged card (position: fixed) to the list
+            <section key={list.id} className="flex w-72 shrink-0 flex-col rounded-2xl border border-gray-200 bg-white/70 p-3" aria-label={list.title}>
               <div className="mb-2 flex items-center gap-2">
                 <EditableText
                   value={list.title}
