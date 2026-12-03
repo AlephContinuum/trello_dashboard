@@ -1,0 +1,21 @@
+# Runs on every push and pull request: install, unit tests, production build.
+# A red X on GitHub means something is broken before it reaches the live site.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      # No secrets needed: the build only compiles; database, Google and AI keys are read at request time
+      - run: npm run build

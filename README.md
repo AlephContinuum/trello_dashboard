@@ -1,5 +1,7 @@
 # Trello Dashboard
 
+[![CI](https://github.com/AlephContinuum/trello_dashboard/actions/workflows/ci.yml/badge.svg)](https://github.com/AlephContinuum/trello_dashboard/actions/workflows/ci.yml)
+
 A Trello-style project management tool: boards, lists and cards, drag-and-drop between lists, data saved per user, and an **AI board summary**.
 
 **Live:** https://trello-dashboard-pi.vercel.app
@@ -9,10 +11,12 @@ A Trello-style project management tool: boards, lists and cards, drag-and-drop b
 - **Google sign-in.** Each user sees only their own boards. New users get a sample board.
 - **Boards.** Create, rename and delete boards. A new board starts with To Do / In Progress / Done.
 - **Lists.** Add, rename and delete lists.
-- **Cards.** Add cards, and open a card to edit its title and description or delete it.
+- **Cards.** Add cards, and open a card to edit its title, description, priority (Urgent / High / Normal / Low), target date and due date, or delete it.
+- **Deadlines.** Cards show an **Overdue** badge (red) once the due date has passed, **Due soon** (amber) within 2 days, and **Behind plan** once the target date has passed. Cards in the Done column (the ✓ on a list) never show as late. "Today" is the viewer's own calendar day.
 - **Drag-and-drop.** Move cards between lists or reorder them in a list. It works with mouse, touch and keyboard (Tab to a card, Space to pick it up, arrow keys to move, Space to drop).
 - **Saved data.** Every change shows on screen at once and is saved to MongoDB in the background. Saves run in order, and the header shows "Saving…" / "All changes saved".
-- **AI board summary (bonus).** One click sends the board's lists and cards to an LLM (Groq, free tier). It returns overall progress, what's done, what's in progress, risks and next steps.
+- **AI board summary (bonus).** One click sends the board's lists and cards to an LLM (Groq, free tier). It returns overall progress, what's done, what's in progress, risks (overdue and urgent work first) and next steps.
+- **Automatic checks.** GitHub Actions runs the unit tests and a production build on every push (badge above).
 
 ## Tech stack
 

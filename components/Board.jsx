@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { signIn } from "next-auth/react";
 import { DragDropContext, Droppable, Draggable } from "@hello-pangea/dnd";
 
-import { moveCard, LIMITS } from "@lib/board";
+import { moveCard, LIMITS, PRIORITIES, cardStatus, isDoneList, todayLocal } from "@lib/board";
 
 const newId = () => crypto.randomUUID();
 
@@ -108,7 +108,12 @@ export default function Board({ id }) {
     setSummary({ state: "loading", text: "" });
     await queue.current; // summarize what is saved, including the latest changes
     try {
-      const res = await fetch(`/api/boards/${id}/summary`, { method: "POST" });
+      const res = await fetch(`/api/boards/${id}/summary`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        // The server can't know the viewer's time zone, so "overdue" uses the browser's date
+        body: JSON.stringify({ today: todayLocal() }),
+      });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "Summary failed");
       setSummary({ state: "done", text: data.summary });
@@ -134,6 +139,7 @@ export default function Board({ id }) {
   const open = openCard && board.lists.find((l) => l.id === openCard.listId)?.cards.find((c) => c.id === openCard.cardId);
   const saveState = saving ? "Saving…" : saveError ? "Not saved" : "All changes saved";
   const dot = saving ? "bg-amber-400" : saveError ? "bg-red-500" : "bg-emerald-500";
+  const today = todayLocal();
 
   return (
     <div className="flex flex-1 flex-col">
@@ -198,6 +204,15 @@ export default function Board({ id }) {
                 />
                 <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600">{list.cards.length}</span>
                 <button
+                  onClick={() => updateList(list.id, (l) => ({ ...l, isDone: !isDoneList(l) }))}
+                  aria-pressed={isDoneList(list)}
+                  aria-label={`Done column: ${list.title}`}
+                  title={isDoneList(list) ? "Done column: its cards never show as late. Click to unmark." : "Mark as the Done column"}
+                  className={`rounded-full px-1.5 text-sm leading-none ${isDoneList(list) ? "font-bold text-emerald-700" : "text-gray-500 hover:text-black"}`}
+                >
+                  ✓
+                </button>
+                <button
                   onClick={() => deleteList(list)}
                   aria-label={`Delete list ${list.title}`}
                   title="Delete list"
@@ -231,6 +246,7 @@ export default function Board({ id }) {
                           >
                             <span className="block font-medium break-words">{card.title}</span>
                             {card.description && <span className="mt-1 line-clamp-2 block text-xs text-gray-500">{card.description}</span>}
+                            <CardBadges card={card} done={isDoneList(list)} today={today} />
                           </li>
                         )}
                       </Draggable>
@@ -245,7 +261,9 @@ export default function Board({ id }) {
                   label="Add a card"
                   placeholder="Card title"
                   max={LIMITS.cardTitle}
-                  onAdd={(title) => updateCards(list.id, (cards) => [...cards, { id: newId(), title, description: "" }])}
+                  onAdd={(title) =>
+                    updateCards(list.id, (cards) => [...cards, { id: newId(), title, description: "", priority: "normal", targetDate: "", dueDate: "" }])
+                  }
                 />
               )}
             </section>
@@ -257,7 +275,7 @@ export default function Board({ id }) {
                 label="Add a list"
                 placeholder="List title"
                 max={LIMITS.title}
-                onAdd={(title) => change((b) => ({ ...b, lists: [...b.lists, { id: newId(), title, cards: [] }] }))}
+                onAdd={(title) => change((b) => ({ ...b, lists: [...b.lists, { id: newId(), title, isDone: false, cards: [] }] }))}
               />
             </div>
           )}
@@ -278,6 +296,31 @@ export default function Board({ id }) {
       )}
     </div>
   );
+}
+
+const TONES = {
+  danger: "border-red-200 bg-red-50 text-red-700",
+  warning: "border-amber-200 bg-amber-50 text-amber-800",
+  quiet: "border-gray-200 bg-gray-50 text-gray-600",
+};
+const shortDay = (d) => new Date(`${d}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+
+/** Small chips under a card: Urgent/High, the due date (red when overdue, amber when due soon), Behind plan. */
+function CardBadges({ card, done, today }) {
+  const s = cardStatus(card, done, today);
+  const chip = (key, tone, text) => (
+    <span key={key} className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${TONES[tone]}`}>
+      {text}
+    </span>
+  );
+  const chips = [
+    card.priority === "urgent" && chip("p", "danger", "Urgent"),
+    card.priority === "high" && chip("p", "warning", "High"),
+    card.dueDate &&
+      chip("due", s.overdue ? "danger" : s.dueSoon ? "warning" : "quiet", `${s.overdue ? "Overdue · " : "Due "}${shortDay(card.dueDate)}`),
+    s.behindPlan && !s.overdue && chip("plan", "warning", "Behind plan"),
+  ].filter(Boolean);
+  return chips.length ? <span className="mt-2 flex flex-wrap gap-1.5">{chips}</span> : null;
 }
 
 /** Centered message with one action, for sign-in and not-found states. */
@@ -381,6 +424,10 @@ function AddForm({ label, placeholder, max, onAdd }) {
 function CardModal({ card, listTitle, onClose, onSave, onDelete }) {
   const [title, setTitle] = useState(card.title);
   const [description, setDescription] = useState(card.description);
+  // Cards saved before these fields existed come back without them
+  const [priority, setPriority] = useState(card.priority ?? "normal");
+  const [targetDate, setTargetDate] = useState(card.targetDate ?? "");
+  const [dueDate, setDueDate] = useState(card.dueDate ?? "");
 
   useEffect(() => {
     const onKey = (e) => e.key === "Escape" && onClose();
@@ -391,7 +438,7 @@ function CardModal({ card, listTitle, onClose, onSave, onDelete }) {
   const save = (e) => {
     e.preventDefault();
     if (!title.trim()) return;
-    onSave({ title: title.trim(), description });
+    onSave({ title: title.trim(), description, priority, targetDate, dueDate });
     onClose();
   };
 
@@ -424,11 +471,35 @@ function CardModal({ card, listTitle, onClose, onSave, onDelete }) {
             value={description}
             maxLength={LIMITS.description}
             onChange={(e) => setDescription(e.target.value)}
-            rows={6}
+            rows={5}
             placeholder="Add more detail…"
             className="field mt-1.5 font-normal"
           />
         </label>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <label className="block text-sm font-semibold">
+            Priority
+            <select value={priority} onChange={(e) => setPriority(e.target.value)} className="field mt-1.5 font-normal">
+              {PRIORITIES.map((p) => (
+                <option key={p} value={p}>
+                  {p[0].toUpperCase() + p.slice(1)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="block text-sm font-semibold">
+            Target date
+            <input type="date" value={targetDate} onChange={(e) => setTargetDate(e.target.value)} className="field mt-1.5 font-normal" />
+          </label>
+          <label className="block text-sm font-semibold">
+            Due date
+            <input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} className="field mt-1.5 font-normal" />
+          </label>
+        </div>
+        <p className="-mt-1 text-xs text-gray-500">
+          Target date is when you plan to finish; due date is the hard deadline.
+          {targetDate && dueDate && targetDate > dueDate && <span className="text-amber-800"> The target is after the deadline.</span>}
+        </p>
         <div className="flex items-center justify-between pt-1">
           <button type="button" onClick={() => confirm("Delete this card?") && onDelete()} className="text-sm text-red-600 hover:underline">
             Delete card
