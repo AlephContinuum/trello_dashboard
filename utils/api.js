@@ -1,11 +1,13 @@
 import { isValidObjectId } from "mongoose";
+import { getServerSession } from "next-auth";
 
 import Board from "@models/board";
 import User from "@models/user";
 import { connectToDB } from "@utils/database";
-import { getSessionUserId } from "@utils/auth";
+import { getSessionUserId, authOptions } from "@utils/auth";
 import { ValidationError } from "@lib/board";
 import { roleOf, can } from "@lib/access";
+import { isAdmin } from "@lib/admin";
 
 export const json = (data, status = 200) => Response.json(data, { status });
 export const error = (message, status) => json({ error: message }, status);
@@ -32,6 +34,24 @@ export const withBoard = (handler, action = "view") => async (req, { params }) =
     const role = roleOf(board, userId);
     if (!can(role, action)) return error(DENIED[action], 403);
     return await handler(req, board, userId, role);
+  } catch (e) {
+    if (e instanceof ValidationError) return error(e.message, 400);
+    console.error(e);
+    return error("Something went wrong, please try again", 500);
+  }
+};
+
+/**
+ * Wraps an admin route: checks sign-in and that the signed-in email is in ADMIN_EMAILS.
+ * The handler gets (req, context, adminUser).
+ */
+export const withAdmin = (handler) => async (req, context) => {
+  try {
+    const session = await getServerSession(authOptions);
+    if (!session?.user?.id) return error("Please sign in", 401);
+    if (!isAdmin(session.user.email)) return error("Admins only", 403);
+    await connectToDB();
+    return await handler(req, context, session.user);
   } catch (e) {
     if (e instanceof ValidationError) return error(e.message, 400);
     console.error(e);

@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/AlephContinuum/trello_dashboard/actions/workflows/ci.yml/badge.svg)](https://github.com/AlephContinuum/trello_dashboard/actions/workflows/ci.yml)
 
-A Trello-style project management tool: boards, lists and cards, drag-and-drop between lists, data saved per user, board sharing with roles, and AI features (a **board summary** and a **personal assistant**).
+A Trello-style project management tool: boards, lists and cards, drag-and-drop between lists, data saved per user, board sharing with roles, an admin team overview, and AI features (a **board summary**, a **personal assistant** and a **team briefing**).
 
 **Live:** https://trello-dashboard-pi.vercel.app
 
@@ -20,6 +20,7 @@ A Trello-style project management tool: boards, lists and cards, drag-and-drop b
 - **Saved data.** Every change shows on screen at once and is saved to MongoDB in the background. Saves run in order, and the header shows "Saving…" / "All changes saved".
 - **AI board summary (bonus).** One click sends the board's lists and cards to an LLM (Groq, free tier). It returns overall progress, what's done, what's in progress, risks (overdue and urgent work first) and next steps.
 - **AI assistant.** An "Ask AI" chat on every page answers questions about *your own* work across all your boards: cards assigned to you, plus unassigned cards on boards you own. Quick buttons: "My summary", "What's overdue?", "Plan my day". Other people's cards are never sent to the AI, and the chat history stays in the browser tab.
+- **Team overview for admins.** Admins (the Google emails in the `ADMIN_EMAILS` setting) get a **Team** page. It shows everyone with their own card counts: open, done, overdue, due soon, urgent and behind plan. Admins put people in departments, then pick one person, a department or everyone for an **AI summary**: a short briefing per person (what they're on, what needs attention) plus the team's biggest risk, in one AI call.
 - **Automatic checks.** GitHub Actions runs the unit tests and a production build on every push (badge above).
 
 ## Tech stack
@@ -44,6 +45,7 @@ A Trello-style project management tool: boards, lists and cards, drag-and-drop b
   - A card can only be assigned to someone on the board; anyone else is cleared on save.
 - **Saving with a version check.** `PUT` updates the board only if its `updatedAt` still matches the version the browser sent, in one atomic database operation, so two people editing at once can't overwrite each other.
 - **AI summary.** `POST /api/boards/:id/summary` turns the saved board into plain text and calls Groq from the server, so the API key never reaches the browser. It is rate-limited to 10 summaries per user per 10 minutes.
+- **Admin overview.** `withAdmin` (`utils/api.js`) checks the signed-in email against `ADMIN_EMAILS` on every admin request, so the Team link hiding is only cosmetic. `GET /api/admin/people` counts each person's cards with `workStats` (`lib/admin.js`), `PATCH /api/admin/people/:id` sets a department, and `POST /api/admin/summary` builds one text with a section per person (`teamAsText`, which splits the size limit fairly between people) for a single AI call, rate-limited to 10 per admin per 10 minutes.
 - **AI assistant.** `POST /api/chat` collects only the signed-in person's own cards (`myWorkAsText` in `lib/board.js`), adds the last 10 chat messages, and calls Groq. It is rate-limited to 20 questions per user per 10 minutes.
 
 ```
@@ -55,10 +57,15 @@ app/
   api/boards/[id]/summary/    POST AI summary
   api/boards/[id]/members/    POST share / change role, DELETE remove or leave
   api/chat/                   POST personal AI assistant
+  admin/page.jsx              team overview (admins only)
+  api/admin/people/           GET everyone with card counts; [id]/ PATCH department
+  api/admin/summary/          POST AI briefing for a person, a department or everyone
 components/Board.jsx          lists, cards, drag-and-drop, card editor, sharing, summary
 components/Chat.jsx           "Ask AI" chat panel
+components/Avatar.jsx         a person's photo or initial
 lib/board.js                  validation, moveCard, AI text, demo board (unit-tested)
 lib/access.js                 who may view, edit and manage a board (unit-tested)
+lib/admin.js                  admin check, departments, card counts, team text (unit-tested)
 lib/ai.js                     Groq calls (summary and chat)
 utils/                        auth, database, API helpers
 ```
@@ -70,6 +77,7 @@ utils/                        auth, database, API helpers
    - a Google OAuth client ID and secret, with the redirect URI `http://localhost:3000/api/auth/callback/google`
    - `NEXTAUTH_SECRET`
    - a Groq API key
+   - `ADMIN_EMAILS`: the Google emails allowed to open the Team page, comma-separated
 2. Install and start the app:
    ```
    npm install
@@ -89,7 +97,7 @@ utils/                        auth, database, API helpers
 
 ## What I would improve next
 
-- **Admin overview** of a whole team or department, with an AI summary per person.
+- **Several teams** (organisations), with admins managed in the app instead of a setting.
 - **Merging edits** instead of refusing them: today a second editor has to reload when someone else saved first.
 - **Real-time updates** across tabs and users (WebSockets or polling).
 - **Reordering lists** by drag-and-drop. Only cards can be dragged today.

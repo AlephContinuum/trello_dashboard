@@ -6,6 +6,7 @@ import User from "@models/user";
 import Board from "@models/board";
 import { connectToDB } from "@utils/database";
 import { demoBoard } from "@lib/board";
+import { isAdmin } from "@lib/admin";
 
 export const authOptions = {
   providers: [
@@ -54,6 +55,8 @@ export const authOptions = {
 
     async session({ session, token }) {
       if (token?.id) session.user.id = token.id;
+      // Only shows or hides the Team link; every admin API checks ADMIN_EMAILS again on the server
+      session.user.isAdmin = isAdmin(session.user.email);
       return session;
     },
   },

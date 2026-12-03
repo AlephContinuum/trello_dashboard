@@ -25,6 +25,11 @@ export default function Nav() {
 
       {status === "loading" ? null : session ? (
         <div className="flex items-center gap-3">
+          {session.user.isAdmin && (
+            <Link href="/admin" className="outline_btn">
+              Team
+            </Link>
+          )}
           <button onClick={() => signOut({ callbackUrl: "/" })} className="outline_btn">
             Sign out
           </button>

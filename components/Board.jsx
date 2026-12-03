@@ -6,6 +6,7 @@ import { signIn } from "next-auth/react";
 import { DragDropContext, Droppable, Draggable } from "@hello-pangea/dnd";
 
 import { moveCard, LIMITS, PRIORITIES, cardStatus, isDoneList, todayLocal } from "@lib/board";
+import Avatar, { displayName } from "@components/Avatar";
 
 const newId = () => crypto.randomUUID();
 
@@ -514,22 +515,6 @@ const CloseButton = ({ onClick }) => (
     ×
   </button>
 );
-
-const displayName = (p) => p.name || p.email || "Someone";
-
-/** A person's Google photo, or their initial when there is none. */
-function Avatar({ person, small }) {
-  const size = small ? "h-5 w-5 text-[10px]" : "h-7 w-7 text-xs";
-  const label = displayName(person);
-  return person.image ? (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img src={person.image} alt={label} title={label} referrerPolicy="no-referrer" className={`${size} rounded-full ring-2 ring-white`} />
-  ) : (
-    <span role="img" aria-label={label} title={label} className={`${size} inline-flex items-center justify-center rounded-full bg-orange-100 font-semibold text-orange-800 ring-2 ring-white`}>
-      {label[0].toUpperCase()}
-    </span>
-  );
-}
 
 /** Overlapping photos of everyone on the board, shown only when it's shared. */
 function People({ people }) {
