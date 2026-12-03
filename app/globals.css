@@ -105,7 +105,8 @@
   }
 
   .orange_gradient {
-    background-image: linear-gradient(to right, #f59e0b, #f97316, #facc15);
+    /* Darker than PromptLab's amber-to-yellow (down to 1.5:1): both stops are about 5:1 on the page, so even small text passes */
+    background-image: linear-gradient(to right, #c2410c, #b45309);
     background-clip: text;
     color: transparent;
   }

@@ -173,7 +173,7 @@ export default function Board({ id }) {
               <h2 className="text-sm font-semibold uppercase tracking-wider text-gray-500">
                 <span className="orange_gradient">AI</span> summary
               </h2>
-              <button onClick={() => setSummary({ state: "idle", text: "" })} aria-label="Close summary" className="rounded-full px-2 text-lg leading-none text-gray-400 hover:text-black">
+              <button onClick={() => setSummary({ state: "idle", text: "" })} aria-label="Close summary" className="rounded-full px-2 text-lg leading-none text-gray-500 hover:text-black">
                 ×
               </button>
             </div>
@@ -201,7 +201,7 @@ export default function Board({ id }) {
                   onClick={() => deleteList(list)}
                   aria-label={`Delete list ${list.title}`}
                   title="Delete list"
-                  className="rounded-full px-1.5 text-lg leading-none text-gray-400 hover:text-black"
+                  className="rounded-full px-1.5 text-lg leading-none text-gray-500 hover:text-black"
                 >
                   ×
                 </button>
@@ -396,7 +396,8 @@ function CardModal({ card, listTitle, onClose, onSave, onDelete }) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/30 p-4 pt-20 backdrop-blur-sm" onClick={onClose}>
+    // overflow-y-auto: on a short screen (sideways phone, keyboard open) the dialog scrolls, so Save stays reachable
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/30 p-4 backdrop-blur-sm sm:pt-20" onClick={onClose}>
       <form
         role="dialog"
         aria-modal="true"
@@ -409,7 +410,7 @@ function CardModal({ card, listTitle, onClose, onSave, onDelete }) {
           <h2 id="card-dialog-title" className="text-sm text-gray-500">
             In list <span className="font-semibold text-black">{listTitle}</span>
           </h2>
-          <button type="button" onClick={onClose} aria-label="Close" className="rounded-full px-2 text-xl leading-none text-gray-400 hover:text-black">
+          <button type="button" onClick={onClose} aria-label="Close" className="rounded-full px-2 text-xl leading-none text-gray-500 hover:text-black">
             ×
           </button>
         </div>
