@@ -28,8 +28,7 @@ export default function AdminPage() {
   const [choice, setPick] = useState("all"); // "all" | "dept:<name>" | "person:<id>"
   const [summary, setSummary] = useState({ state: "idle", text: "", label: "" }); // idle | loading | done | error
 
-  useEffect(() => {
-    if (!isAdmin) return;
+  const loadPeople = () =>
     fetch(`/api/admin/people?today=${todayLocal()}`)
       .then(async (res) => {
         const data = await res.json().catch(() => ({}));
@@ -37,6 +36,9 @@ export default function AdminPage() {
         setPeople(data.people);
       })
       .catch((e) => setMessage(e instanceof TypeError ? "Could not reach the server" : e.message));
+
+  useEffect(() => {
+    if (isAdmin) loadPeople();
   }, [isAdmin]);
 
   const departments = useMemo(() => [...new Set((people ?? []).map((p) => p.department).filter(Boolean))].sort(), [people]);
@@ -114,6 +116,22 @@ export default function AdminPage() {
       swap(department, person.department);
       setMessage(`${displayName(person)}: ${e instanceof TypeError ? "Could not reach the server" : e.message}`);
     }
+  };
+
+  // Deletes the board for its owner and everyone it was shared with, then reloads the counts
+  const deleteBoard = async (person, board) => {
+    if (!confirm(`Delete "${board.title}" (owned by ${displayName(person)}) for everyone? This can't be undone.`)) return;
+    setMessage("");
+    try {
+      const res = await fetch(`/api/admin/boards/${board.id}`, { method: "DELETE" });
+      if (!res.ok && res.status !== 404) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || "Could not delete the board");
+      }
+    } catch (e) {
+      setMessage(`${board.title}: ${e instanceof TypeError ? "Could not reach the server" : e.message}`);
+    }
+    await loadPeople();
   };
 
   const busy = summary.state === "loading";
@@ -201,6 +219,28 @@ export default function AdminPage() {
                 </span>
               ))}
             </div>
+
+            {p.boards.length > 0 && (
+              <div className="mt-3">
+                <p className="text-xs font-semibold text-gray-500">Boards they own</p>
+                <ul className="mt-1 space-y-1">
+                  {p.boards.map((b) => (
+                    <li key={b.id} className="flex items-center justify-between gap-2 text-sm">
+                      <span className="min-w-0 truncate">
+                        {b.title} <span className="text-xs text-gray-500">· {b.cards} cards</span>
+                      </span>
+                      <button
+                        onClick={() => deleteBoard(p, b)}
+                        aria-label={`Delete board ${b.title} for everyone`}
+                        className="shrink-0 rounded-md px-2 py-1 text-xs text-red-700 hover:bg-red-50"
+                      >
+                        Delete
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
 
             <button onClick={() => runSummary(`person:${p.id}`)} disabled={busy} className="outline_btn mt-4 self-start">
               AI summary
