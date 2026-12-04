@@ -41,6 +41,7 @@ export default function Board({ id }) {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [openCard, setOpenCard] = useState(null); // { listId, cardId }
+  const [newCardList, setNewCardList] = useState(null); // id of the list a new card is being written for
   const [summary, setSummary] = useState({ state: "idle", text: "" }); // idle | loading | done | error
   const [sharing, setSharing] = useState(false);
 
@@ -222,6 +223,7 @@ export default function Board({ id }) {
 
   const openIndex = openCard ? board.lists.findIndex((l) => l.id === openCard.listId) : -1;
   const open = openIndex >= 0 && board.lists[openIndex].cards.find((c) => c.id === openCard.cardId);
+  const newIndex = newCardList ? board.lists.findIndex((l) => l.id === newCardList) : -1;
   const saveState = saving ? "Saving…" : saveError ? "Not saved" : "All changes saved";
   const dot = saving ? "bg-warn" : saveError ? "bg-danger" : "bg-done";
   const today = todayLocal();
@@ -493,18 +495,7 @@ export default function Board({ id }) {
                 </Droppable>
 
                 {canEdit && list.cards.length < LIMITS.cards && (
-                  <AddForm
-                    label="Add a card"
-                    placeholder="Card title"
-                    max={LIMITS.cardTitle}
-                    color={color}
-                    onAdd={(title) =>
-                      updateCards(list.id, (cards) => [
-                        ...cards,
-                        { id: newId(), title, description: "", priority: "normal", targetDate: "", dueDate: "", assignee: "" },
-                      ])
-                    }
-                  />
+                  <AddForm label="Add a card" color={color} onOpen={() => setNewCardList(list.id)} />
                 )}
               </section>
             );
@@ -540,6 +531,18 @@ export default function Board({ id }) {
               setOpenCard(null);
               toast("Card deleted", "info");
             }}
+          />
+        )}
+        {newIndex >= 0 && (
+          <CardModal
+            key="new-card"
+            isNew
+            card={BLANK_CARD}
+            listTitle={board.lists[newIndex].title}
+            color={isDoneList(board.lists[newIndex]) ? "#12b76a" : colOf(newIndex)}
+            people={board.people}
+            onClose={() => setNewCardList(null)}
+            onSave={(fields) => updateCards(newCardList, (cards) => [...cards, { id: newId(), ...fields }])}
           />
         )}
       </AnimatePresence>
@@ -706,8 +709,8 @@ function EditableText({ value, onSave, max, label, readOnly, className = "" }) {
   );
 }
 
-/** "+ Add …" row that opens a one-line form. */
-function AddForm({ label, placeholder, max, onAdd, color }) {
+/** "+ Add …" row that opens a one-line form, or calls onOpen instead when given (new cards open the full editor). */
+function AddForm({ label, placeholder, max, onAdd, onOpen, color }) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
 
@@ -721,7 +724,7 @@ function AddForm({ label, placeholder, max, onAdd, color }) {
   if (!open)
     return (
       <button
-        onClick={() => setOpen(true)}
+        onClick={() => (onOpen ? onOpen() : setOpen(true))}
         className="mt-2 flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-sm font-semibold text-ink-mute transition-colors hover:bg-paper hover:text-ink"
       >
         <span className="flex h-5 w-5 items-center justify-center rounded-md text-white transition-transform group-hover:rotate-90" style={{ background: color }}>
@@ -893,8 +896,10 @@ function ShareModal({ boardId, people, onPeople, onClose }) {
 
 const PRIORITY_LABEL = { urgent: "Urgent", high: "High", normal: "Normal", low: "Low" };
 
-/** Card details: edit the title, description, assignee, priority and dates, or delete the card. Read-only for viewers. */
-function CardModal({ card, listTitle, color, people, readOnly, onClose, onSave, onDelete }) {
+const BLANK_CARD = { title: "", description: "", priority: "normal", targetDate: "", dueDate: "", assignee: "" };
+
+/** Card details: edit the title, description, assignee, priority and dates, or delete the card. Read-only for viewers. isNew: writing a new card. */
+function CardModal({ card, isNew, listTitle, color, people, readOnly, onClose, onSave, onDelete }) {
   const [title, setTitle] = useState(card.title);
   const [description, setDescription] = useState(card.description);
   // Cards saved before these fields existed come back without them
@@ -917,7 +922,7 @@ function CardModal({ card, listTitle, color, people, readOnly, onClose, onSave, 
         <div className="flex items-center justify-between">
           <h2 id="card-dialog-title" className="flex items-center gap-2 text-sm text-ink-mute">
             <span className="h-2.5 w-2.5 rounded-full" style={{ background: color }} aria-hidden="true" />
-            In list <span className="font-bold text-ink">{listTitle}</span>
+            {isNew ? "New card in" : "In list"} <span className="font-bold text-ink">{listTitle}</span>
             {readOnly && <span className="chip bg-accent-soft text-accent-ink">view only</span>}
           </h2>
           <CloseButton onClick={onClose} />
@@ -933,6 +938,7 @@ function CardModal({ card, listTitle, color, people, readOnly, onClose, onSave, 
                 value={title}
                 maxLength={LIMITS.cardTitle}
                 onChange={(e) => setTitle(e.target.value)}
+                placeholder={isNew ? "Card title" : undefined}
                 aria-label="Title"
                 className="w-full rounded-xl border-[1.5px] border-transparent bg-transparent px-1 py-1 text-2xl font-extrabold tracking-tight outline-none hover:border-line focus:border-accent disabled:text-ink"
               />
@@ -1018,13 +1024,17 @@ function CardModal({ card, listTitle, color, people, readOnly, onClose, onSave, 
           </div>
         ) : (
           <div className="mt-5 flex items-center justify-between">
-            <button type="button" onClick={() => confirm("Delete this card?") && onDelete()} className="ghost_btn text-danger-ink hover:bg-danger-soft hover:text-danger-ink">
-              <Icon name="trash" size={16} />
-              Delete card
-            </button>
+            {isNew ? (
+              <span />
+            ) : (
+              <button type="button" onClick={() => confirm("Delete this card?") && onDelete()} className="ghost_btn text-danger-ink hover:bg-danger-soft hover:text-danger-ink">
+                <Icon name="trash" size={16} />
+                Delete card
+              </button>
+            )}
             <div className="flex gap-2">
               <button type="button" onClick={onClose} className="outline_btn">Cancel</button>
-              <button disabled={!title.trim()} className="accent_btn">Save</button>
+              <button disabled={!title.trim()} className="accent_btn">{isNew ? "Add card" : "Save"}</button>
             </div>
           </div>
         )}
