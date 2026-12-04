@@ -1,14 +1,18 @@
 "use client";
-import React from "react";
-
 import { SessionProvider } from "next-auth/react";
+import { MotionConfig } from "motion/react";
 
-const Provider = ({ children, session }) => {
-    return (
-        <SessionProvider session={session}>
-            {children}
-        </SessionProvider>
-    );
-};
+import { ConfettiProvider, ToastProvider } from "@components/ui";
 
-export default Provider
+// reducedMotion="user": springs and slides turn into simple fades for people who ask for less motion
+const Provider = ({ children, session }) => (
+  <SessionProvider session={session}>
+    <MotionConfig reducedMotion="user">
+      <ToastProvider>
+        <ConfettiProvider>{children}</ConfettiProvider>
+      </ToastProvider>
+    </MotionConfig>
+  </SessionProvider>
+);
+
+export default Provider;

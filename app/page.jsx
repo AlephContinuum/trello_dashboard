@@ -3,10 +3,19 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { signIn, useSession } from "next-auth/react";
+import { motion } from "motion/react";
+
+import { AnimatedNumber, EmptyState, Icon, PALETTE, PALETTE_INK, SOFT, SPRING, Skeleton, colorIndex, timeAgo, useToast } from "@components/ui";
+
+const greeting = () => {
+  const h = new Date().getHours();
+  return h < 5 ? "Burning the midnight oil" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
+};
 
 export default function Home() {
-  const { status } = useSession();
+  const { data: session, status } = useSession();
   const router = useRouter();
+  const toast = useToast();
   const [boards, setBoards] = useState(null);
   const [title, setTitle] = useState("");
   const [message, setMessage] = useState("");
@@ -35,6 +44,7 @@ export default function Home() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "Could not create the board");
+      toast(`Board “${data.title}” created`);
       router.push(`/boards/${data.id}`); // stays "creating" while the board page opens
     } catch (err) {
       setMessage(err instanceof TypeError ? "Could not reach the server" : err.message);
@@ -43,75 +53,257 @@ export default function Home() {
     }
   };
 
-  if (status === "loading") return <p className="p-8 text-center text-sm text-gray-500">Loading…</p>;
-
-  if (status === "unauthenticated") {
+  if (status === "loading")
     return (
-      <section className="mx-auto flex max-w-3xl flex-1 flex-col items-center justify-center px-6 pb-24 text-center">
-        <h1 className="text-5xl font-extrabold leading-[1.15] sm:text-6xl">
-          Plan your projects
-          <br />
-          <span className="orange_gradient">one card at a time</span>
-        </h1>
-        <p className="mt-5 max-w-xl text-lg text-gray-600">
-          Boards, lists and cards you drag between columns. Everything is saved to your account, and an AI summary
-          tells you where each board stands.
-        </p>
-        <button onClick={() => signIn("google")} className="black_btn mt-8 px-6 py-2.5 text-base">
-          Sign in with Google
-        </button>
-        <p className="mt-3 text-xs text-gray-500">New accounts start with a sample board.</p>
-      </section>
+      <div className="mx-auto w-full max-w-6xl space-y-4 px-4 py-10 sm:px-8" aria-label="Loading">
+        <Skeleton className="h-10 w-72" />
+        <Skeleton className="h-28" />
+      </div>
     );
-  }
+
+  if (status === "unauthenticated") return <Landing />;
+
+  const firstName = (session.user.name ?? "").split(" ")[0];
+  const stats = boards && [
+    { label: "Boards", value: boards.length, icon: "board", color: 0 },
+    { label: "Cards in play", value: boards.reduce((n, b) => n + b.cardCount, 0), icon: "flag", color: 1 },
+    { label: "Shared with you", value: boards.filter((b) => b.role !== "owner").length, icon: "share", color: 2 },
+    { label: "Active today", value: boards.filter((b) => new Date(b.updatedAt).toDateString() === new Date().toDateString()).length, icon: "bolt", color: 4 },
+  ];
+  const recent = boards ? [...boards].sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt)).slice(0, 5) : [];
 
   return (
-    <section className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-8">
-      <h1 className="text-3xl font-extrabold">Your boards</h1>
-      <p className="mt-1 text-sm text-gray-500">Open a board, or start a new one.</p>
-      {message && <p role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{message}</p>}
+    <section className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-8 lg:py-10">
+      {/* Greeting + quick create */}
+      <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={SOFT}>
+          <p className="eyebrow">{new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}</p>
+          <h1 className="mt-1 text-4xl font-extrabold tracking-[-0.03em] sm:text-5xl">
+            {greeting()}
+            {firstName && <>, <span className="orange_gradient">{firstName}</span></>}
+          </h1>
+          <p className="mt-2 text-ink-mute">Here's your playground. Pick a board, or start something new.</p>
+        </motion.div>
 
-      <div className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-        {boards?.map((b) => (
-          <Link
-            key={b.id}
-            href={`/boards/${b.id}`}
-            className="panel group flex h-36 flex-col justify-between rounded-2xl p-5 transition-colors hover:border-black"
-          >
-            <span className="flex items-start justify-between gap-2">
-              <span className="line-clamp-2 text-lg font-semibold break-words">{b.title}</span>
-              {(b.role === "member" || b.role === "viewer") && (
-                <span className="shrink-0 rounded-full border border-gray-200 bg-white px-2 py-0.5 text-xs font-medium text-gray-600">
-                  {b.role === "viewer" ? "View only" : "Shared"}
-                </span>
-              )}
-            </span>
-            <span className="flex items-center justify-between text-sm text-gray-500">
-              <span>
-                {b.cardCount} card{b.cardCount === 1 ? "" : "s"}
-                {b.updatedAt && ` · updated ${new Date(b.updatedAt).toLocaleDateString(undefined, { day: "numeric", month: "short" })}`}
-              </span>
-              <span aria-hidden="true" className="transition-transform group-hover:translate-x-1">→</span>
-            </span>
-          </Link>
-        ))}
-
-        <form onSubmit={create} className="flex h-36 flex-col justify-between rounded-2xl border border-dashed border-gray-300 p-5">
-          <label htmlFor="new-board" className="text-sm font-semibold">New board</label>
+        <form onSubmit={create} className="flex w-full gap-2 rounded-2xl border-[1.5px] border-line bg-paper p-1.5 shadow-[var(--shadow-sticker)] lg:w-[400px]">
+          <label htmlFor="new-board" className="sr-only">New board</label>
           <input
             id="new-board"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             maxLength={100}
-            placeholder="e.g. Exam prep, Side project"
-            className="field"
+            placeholder="New board, e.g. Exam prep"
+            className="min-w-0 flex-1 bg-transparent px-3 text-sm outline-none placeholder:text-[#9a93a3]"
           />
-          <button className="black_btn self-start" disabled={!title.trim() || creating}>
+          <button className="accent_btn" disabled={!title.trim() || creating}>
+            <Icon name="plus" size={16} />
             {creating ? "Creating…" : "Create board"}
           </button>
         </form>
       </div>
-      {boards === null && !message && <p className="mt-6 text-sm text-gray-500">Loading boards…</p>}
+
+      {message && <p role="alert" className="mt-5 rounded-2xl border border-danger/30 bg-danger-soft p-3 text-sm text-danger-ink">{message}</p>}
+
+      {/* Stat tiles */}
+      <div className="mt-8 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {(stats ?? [0, 1, 2, 3]).map((s, i) =>
+          stats ? (
+            <motion.div
+              key={s.label}
+              initial={{ opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ ...SOFT, delay: i * 0.06 }}
+              whileHover={{ y: -3 }}
+              className="relative overflow-hidden rounded-[20px] border border-line bg-paper p-4 shadow-[var(--shadow-sticker)]"
+            >
+              <span
+                className="absolute -top-6 -right-6 h-20 w-20 rounded-full opacity-15"
+                style={{ background: PALETTE[s.color] }}
+                aria-hidden="true"
+              />
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl text-white" style={{ background: PALETTE[s.color] }}>
+                <Icon name={s.icon} size={16} />
+              </span>
+              <p className="mt-3 text-3xl font-extrabold tracking-tight">
+                <AnimatedNumber value={s.value} />
+              </p>
+              <p className="text-sm font-medium text-ink-mute">{s.label}</p>
+            </motion.div>
+          ) : (
+            <Skeleton key={s} className="h-[124px] rounded-[20px]" />
+          )
+        )}
+      </div>
+
+      <div className="mt-10 grid grid-cols-1 gap-8 xl:grid-cols-[1fr_300px]">
+        {/* Boards */}
+        <div>
+          <div className="mb-4 flex items-baseline justify-between">
+            <h2 className="text-xl font-extrabold tracking-tight">Your boards</h2>
+            {boards?.length > 0 && <p className="text-sm text-ink-mute">{boards.length} total</p>}
+          </div>
+          {boards === null && !message && (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2" aria-label="Loading boards">
+              {[0, 1, 2, 3].map((i) => (
+                <Skeleton key={i} className="h-44 rounded-[22px]" />
+              ))}
+            </div>
+          )}
+          {boards?.length === 0 && (
+            <EmptyState title="No boards yet" text="Name your first board above. Lists for To Do, In Progress and Done come ready to go." />
+          )}
+          {boards?.length > 0 && (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              {boards.map((b, i) => (
+                <BoardTile key={b.id} board={b} index={i} />
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Activity */}
+        <aside aria-label="Recently active">
+          <h2 className="mb-4 text-xl font-extrabold tracking-tight">Recently active</h2>
+          <ol className="relative space-y-1 rounded-[22px] border border-line bg-paper p-3 shadow-[var(--shadow-sticker)]">
+            {boards === null && [0, 1, 2].map((i) => <Skeleton key={i} className="m-2 h-10" />)}
+            {boards?.length === 0 && <li className="p-3 text-sm text-ink-mute">Activity shows up here as you work.</li>}
+            {recent.map((b, i) => (
+              <motion.li key={b.id} initial={{ opacity: 0, x: 10 }} animate={{ opacity: 1, x: 0 }} transition={{ ...SOFT, delay: 0.15 + i * 0.05 }}>
+                <Link href={`/boards/${b.id}`} className="group flex items-center gap-3 rounded-xl p-2 transition-colors hover:bg-canvas">
+                  <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white" style={{ background: PALETTE[colorIndex(b.id)] }}>
+                    <Icon name="board" size={16} />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-semibold">{b.title}</span>
+                    <span className="block text-xs text-ink-mute">
+                      Updated {timeAgo(b.updatedAt)} · {b.cardCount} card{b.cardCount === 1 ? "" : "s"}
+                    </span>
+                  </span>
+                  <Icon name="arrow" size={16} className="text-ink-mute transition-transform group-hover:translate-x-0.5" />
+                </Link>
+              </motion.li>
+            ))}
+          </ol>
+        </aside>
+      </div>
+    </section>
+  );
+}
+
+/** A colourful board tile with a doodle of its columns; it tilts toward the pointer. */
+function BoardTile({ board: b, index }) {
+  const c = colorIndex(b.id);
+  const bars = [0, 1, 2].map((k) => 34 + (([...b.id].reduce((h, ch) => h + ch.charCodeAt(0) * (k + 3), 0) % 5) * 9));
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 18, scale: 0.97 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      transition={{ ...SOFT, delay: Math.min(index, 8) * 0.05 }}
+      whileHover={{ y: -5, rotate: index % 2 ? 0.6 : -0.6 }}
+      whileTap={{ scale: 0.98 }}
+    >
+      <Link
+        href={`/boards/${b.id}`}
+        className="group relative flex h-44 flex-col justify-between overflow-hidden rounded-[22px] border border-line bg-paper p-5 shadow-[var(--shadow-sticker)] transition-shadow hover:shadow-[var(--shadow-lift)]"
+      >
+        <span className="absolute inset-y-0 right-0 w-28 opacity-90" style={{ background: `linear-gradient(135deg, transparent, ${PALETTE[c]}22)` }} aria-hidden="true" />
+        <span className="absolute right-5 bottom-5 flex items-end gap-1.5" aria-hidden="true">
+          {bars.map((h, k) => (
+            <span
+              key={k}
+              className="w-3.5 origin-bottom rounded-full transition-transform duration-300 group-hover:scale-y-110"
+              style={{ height: h, background: PALETTE[(c + k) % PALETTE.length], transitionDelay: `${k * 40}ms` }}
+            />
+          ))}
+        </span>
+        <span className="relative flex items-start justify-between gap-2 pr-2">
+          <span className="line-clamp-2 text-lg font-extrabold tracking-tight break-words">{b.title}</span>
+          {(b.role === "member" || b.role === "viewer") && (
+            <span className="chip shrink-0" style={{ background: `${PALETTE[c]}1f`, color: PALETTE_INK[c] }}>
+              {b.role === "viewer" ? "View only" : "Shared"}
+            </span>
+          )}
+        </span>
+        <span className="relative text-sm text-ink-mute">
+          <span className="font-semibold text-ink">{b.cardCount}</span> card{b.cardCount === 1 ? "" : "s"}
+          {b.updatedAt && ` · updated ${new Date(b.updatedAt).toLocaleDateString(undefined, { day: "numeric", month: "short" })}`}
+          <span className="mt-2 flex items-center gap-1 text-xs font-semibold" style={{ color: PALETTE_INK[c] }}>
+            Open board <Icon name="arrow" size={14} className="transition-transform group-hover:translate-x-1" />
+          </span>
+        </span>
+      </Link>
+    </motion.div>
+  );
+}
+
+/** Signed-out landing: a playful hero with a living mini board. */
+function Landing() {
+  const cols = [
+    { title: "To Do", color: 0, cards: ["Sketch the idea", "Invite the team"] },
+    { title: "Doing", color: 1, cards: ["Build the board"] },
+    { title: "Done", color: 2, cards: ["Sign in with Google", "Get a sample board"] },
+  ];
+  return (
+    <section className="mx-auto grid w-full max-w-6xl flex-1 items-center gap-12 px-4 py-10 sm:px-8 lg:grid-cols-2">
+      <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={SOFT}>
+        <span className="chip bg-accent-soft text-accent-ink">
+          <Icon name="sparkle" size={13} /> With an AI summary for every board
+        </span>
+        <h1 className="mt-4 text-5xl leading-[1.05] font-extrabold tracking-[-0.04em] sm:text-6xl">
+          Plan your projects
+          <br />
+          <span className="orange_gradient">one card at a time</span>
+        </h1>
+        <p className="mt-5 max-w-xl text-lg text-ink-mute">
+          Boards, lists and cards you drag between columns. Share with your team, set priorities and deadlines, and ask the AI where
+          things stand.
+        </p>
+        <div className="mt-8 flex flex-wrap items-center gap-3">
+          <button onClick={() => signIn("google")} className="accent_btn px-6 py-3 text-base">
+            Sign in with Google
+          </button>
+          <p className="text-xs text-ink-mute">New accounts start with a sample board.</p>
+        </div>
+      </motion.div>
+
+      <div className="relative" aria-hidden="true">
+        <motion.div
+          className="absolute -top-8 -left-6 h-40 w-40 rounded-full blur-2xl"
+          style={{ background: "#7c5cff33" }}
+          animate={{ scale: [1, 1.15, 1] }}
+          transition={{ duration: 6, repeat: Infinity }}
+        />
+        <div className="relative grid grid-cols-3 gap-3 rounded-[28px] border border-line bg-paper p-4 shadow-[var(--shadow-pop)]">
+          {cols.map((col, ci) => (
+            <div key={col.title} className="column rounded-[18px] p-2.5" style={{ "--col": PALETTE[col.color] }}>
+              <p className="mb-2 flex items-center gap-1.5 text-xs font-bold">
+                <span className="h-2 w-2 rounded-full" style={{ background: PALETTE[col.color] }} />
+                {col.title}
+              </p>
+              {col.cards.map((t, k) => (
+                <motion.div
+                  key={t}
+                  initial={{ opacity: 0, y: 12 }}
+                  animate={{ opacity: 1, y: [0, -3, 0] }}
+                  transition={{ opacity: { delay: 0.3 + (ci * 2 + k) * 0.12 }, y: { duration: 3 + k, repeat: Infinity, delay: ci * 0.4 } }}
+                  className="mb-2 rounded-xl bg-paper p-2 text-[11px] font-semibold shadow-[var(--shadow-sticker)]"
+                >
+                  {col.title === "Done" && <span className="mr-1 text-done">✓</span>}
+                  {t}
+                </motion.div>
+              ))}
+            </div>
+          ))}
+        </div>
+        <motion.div
+          className="absolute -right-3 -bottom-6 flex items-center gap-2 rounded-2xl bg-ink px-4 py-3 text-sm font-semibold text-white shadow-[var(--shadow-pop)]"
+          initial={{ opacity: 0, scale: 0.8, rotate: -6 }}
+          animate={{ opacity: 1, scale: 1, rotate: -3 }}
+          transition={{ ...SPRING, delay: 0.9 }}
+        >
+          <Icon name="sparkle" size={16} /> 2 cards done today
+        </motion.div>
+      </div>
     </section>
   );
 }

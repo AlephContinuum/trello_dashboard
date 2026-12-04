@@ -11,6 +11,7 @@
   "dependencies": {
     "@hello-pangea/dnd": "^18.0.1",
     "mongoose": "^8.24.11",
+    "motion": "^12.43.0",
     "next": "^15.5.29",
     "next-auth": "^4.24.15",
     "react": "^19.3.1",

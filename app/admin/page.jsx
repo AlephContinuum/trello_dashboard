@@ -2,26 +2,30 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { signIn, useSession } from "next-auth/react";
+import { AnimatePresence, motion } from "motion/react";
 
 import { todayLocal } from "@lib/board";
 import Avatar, { displayName } from "@components/Avatar";
+import { AnimatedNumber, CloseButton, Icon, Notice, PALETTE, PALETTE_INK, SOFT, Skeleton, colorIndex, useToast } from "@components/ui";
 
 const TONES = {
-  danger: "border-red-200 bg-red-50 text-red-700",
-  warning: "border-amber-200 bg-amber-50 text-amber-800",
-  quiet: "border-gray-200 bg-gray-50 text-gray-600",
+  danger: "bg-danger-soft text-danger-ink",
+  warning: "bg-warn-soft text-warn-ink",
+  plan: "bg-plan-soft text-plan-ink",
+  quiet: "bg-[#17131f]/[0.05] text-ink-soft",
 };
 // Warnings shown only when above zero, most serious first
 const WARNINGS = [
   ["overdue", "overdue", "danger"],
   ["urgent", "urgent", "danger"],
   ["dueSoon", "due soon", "warning"],
-  ["behindPlan", "behind plan", "warning"],
+  ["behindPlan", "behind plan", "plan"],
 ];
 
 /** Team overview for admins: everyone's card counts, departments, and an AI briefing per person. */
 export default function AdminPage() {
   const { data: session, status } = useSession();
+  const toast = useToast();
   const isAdmin = Boolean(session?.user?.isAdmin);
   const [people, setPeople] = useState(null);
   const [message, setMessage] = useState("");
@@ -56,11 +60,17 @@ export default function AdminPage() {
     if (people && pick !== choice) setPick("all");
   }, [people, pick, choice]);
 
-  if (status === "loading") return <p className="p-8 text-center text-sm text-gray-500">Loading…</p>;
+  if (status === "loading")
+    return (
+      <div className="mx-auto w-full max-w-6xl space-y-4 px-4 py-10 sm:px-8" aria-label="Loading">
+        <Skeleton className="h-10 w-72" />
+        <Skeleton className="h-28" />
+      </div>
+    );
   if (status === "unauthenticated")
     return (
       <Notice text="Sign in to see the team overview.">
-        <button onClick={() => signIn("google")} className="black_btn">Sign in with Google</button>
+        <button onClick={() => signIn("google")} className="accent_btn">Sign in with Google</button>
       </Notice>
     );
   if (!isAdmin)
@@ -115,6 +125,7 @@ export default function AdminPage() {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "Could not save the department");
       swap(department, data.department);
+      toast(data.department ? `${displayName(person)} is in ${data.department}` : `${displayName(person)} has no department`);
     } catch (e) {
       swap(department, person.department);
       setMessage(`${displayName(person)}: ${e instanceof TypeError ? "Could not reach the server" : e.message}`);
@@ -131,6 +142,8 @@ export default function AdminPage() {
         const data = await res.json().catch(() => ({}));
         throw new Error(data.error || "Could not delete the board");
       }
+      toast(`Board “${board.title}” deleted`);
+      window.dispatchEvent(new Event("boards-changed"));
     } catch (e) {
       setMessage(`${board.title}: ${e instanceof TypeError ? "Could not reach the server" : e.message}`);
     }
@@ -148,6 +161,8 @@ export default function AdminPage() {
         const data = await res.json().catch(() => ({}));
         throw new Error(data.error || "Could not delete the profile");
       }
+      toast(`${displayName(person)}'s profile deleted`);
+      window.dispatchEvent(new Event("boards-changed"));
     } catch (e) {
       setMessage(`${displayName(person)}: ${e instanceof TypeError ? "Could not reach the server" : e.message}`);
     }
@@ -170,6 +185,7 @@ export default function AdminPage() {
       if (!res.ok) throw new Error(data.error || "Could not invite them");
       setInviteEmail("");
       setInvited(data.email);
+      toast(`${data.email} invited`);
       await loadPeople();
     } catch (e) {
       setMessage(e instanceof TypeError ? "Could not reach the server" : e.message);
@@ -179,80 +195,164 @@ export default function AdminPage() {
   };
 
   const busy = summary.state === "loading";
+  const totals = people && {
+    people: people.length,
+    open: people.reduce((n, p) => n + p.stats.open, 0),
+    done: people.reduce((n, p) => n + p.stats.done, 0),
+    overdue: people.reduce((n, p) => n + p.stats.overdue, 0),
+  };
 
   return (
-    <section className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-8">
-      <Link href="/" className="text-sm text-gray-500 hover:text-black">← All boards</Link>
-      <h1 className="mt-1 text-3xl font-extrabold">Team overview</h1>
-      <p className="mt-1 max-w-2xl text-sm text-gray-500">
-        Each person's own cards across all boards: the ones assigned to them, plus unassigned cards on boards they own. Put people in
-        departments to summarize a whole department at once.
-      </p>
+    <section className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-8 lg:py-10">
+      <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={SOFT}>
+        <p className="eyebrow">Admin</p>
+        <h1 className="mt-1 text-4xl font-extrabold tracking-[-0.03em] sm:text-5xl">
+          Team <span className="orange_gradient">overview</span>
+        </h1>
+        <p className="mt-2 max-w-2xl text-ink-mute">
+          Each person's own cards across all boards: the ones assigned to them, plus unassigned cards on boards they own. Put people in
+          departments to summarize a whole department at once.
+        </p>
+      </motion.div>
 
-      <div className="mt-6 flex flex-wrap items-end gap-3">
-        <label className="text-sm font-semibold">
-          Show
-          <select value={pick} onChange={(e) => setPick(e.target.value)} className="field mt-1.5 block w-auto min-w-56 font-normal">
-            <option value="all">Everyone</option>
-            {departments.length > 0 && (
-              <optgroup label="Departments">
-                {departments.map((d) => (
-                  <option key={d} value={`dept:${d}`}>{d}</option>
-                ))}
-              </optgroup>
-            )}
-            {people?.length > 0 && (
-              <optgroup label="People">
-                {people.map((p) => (
-                  <option key={p.id} value={`person:${p.id}`}>{displayName(p)}</option>
-                ))}
-              </optgroup>
-            )}
-          </select>
-        </label>
-        <button onClick={() => runSummary(pick)} disabled={busy || !people?.length} className="black_btn">
-          {busy ? "Summarizing…" : `AI summary for ${labelOf(pick)}`}
-        </button>
+      {/* Team totals */}
+      <div className="mt-7 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {[
+          ["People", totals?.people, "team", 0],
+          ["Open cards", totals?.open, "flag", 1],
+          ["Done", totals?.done, "check", 2],
+          ["Overdue", totals?.overdue, "calendar", 4],
+        ].map(([label, value, icon, c], i) =>
+          totals ? (
+            <motion.div
+              key={label}
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ ...SOFT, delay: i * 0.06 }}
+              whileHover={{ y: -3 }}
+              className="flex items-center gap-3 rounded-[20px] border border-line bg-paper p-4 shadow-[var(--shadow-sticker)]"
+            >
+              <span className="flex h-10 w-10 items-center justify-center rounded-2xl text-white" style={{ background: PALETTE[c] }}>
+                <Icon name={icon} size={18} />
+              </span>
+              <span>
+                <span className="block text-2xl font-extrabold tracking-tight">
+                  <AnimatedNumber value={value} />
+                </span>
+                <span className="block text-xs font-semibold text-ink-mute">{label}</span>
+              </span>
+            </motion.div>
+          ) : (
+            <Skeleton key={label} className="h-[76px] rounded-[20px]" />
+          )
+        )}
       </div>
 
-      <form onSubmit={invite} className="mt-4 flex flex-wrap items-end gap-3">
-        <label className="text-sm font-semibold">
-          Invite someone
-          <input
-            type="email"
-            value={inviteEmail}
-            maxLength={254}
-            onChange={(e) => setInviteEmail(e.target.value)}
-            placeholder="name@example.com"
-            className="field mt-1.5 block w-72 font-normal"
-          />
-        </label>
-        <button type="submit" disabled={inviting || !inviteEmail.trim()} className="outline_btn">
-          {inviting ? "Inviting…" : "Invite"}
-        </button>
-      </form>
-      {invited && (
-        <p role="status" className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
-          {invited} is on the team. You can share boards with them now.{" "}
-          <a href={inviteMail(invited, session.user.name)} className="font-semibold underline">Send invite email</a>
+      {/* Controls: filter + briefing, invite */}
+      <div className="mt-6 grid grid-cols-1 gap-3 lg:grid-cols-2">
+        <div className="flex flex-wrap items-end gap-3 rounded-[22px] border border-line bg-paper p-4 shadow-[var(--shadow-sticker)]">
+          <label className="text-sm font-bold">
+            Show
+            <select value={pick} onChange={(e) => setPick(e.target.value)} className="field mt-1.5 block w-auto min-w-56 font-normal">
+              <option value="all">Everyone</option>
+              {departments.length > 0 && (
+                <optgroup label="Departments">
+                  {departments.map((d) => (
+                    <option key={d} value={`dept:${d}`}>{d}</option>
+                  ))}
+                </optgroup>
+              )}
+              {people?.length > 0 && (
+                <optgroup label="People">
+                  {people.map((p) => (
+                    <option key={p.id} value={`person:${p.id}`}>{displayName(p)}</option>
+                  ))}
+                </optgroup>
+              )}
+            </select>
+          </label>
+          <button onClick={() => runSummary(pick)} disabled={busy || !people?.length} className="accent_btn">
+            <Icon name="sparkle" size={16} />
+            {busy ? "Summarizing…" : `AI summary for ${labelOf(pick)}`}
+          </button>
+        </div>
+
+        <form onSubmit={invite} className="flex flex-wrap items-end gap-3 rounded-[22px] border border-line bg-paper p-4 shadow-[var(--shadow-sticker)]">
+          <label className="min-w-0 flex-1 text-sm font-bold">
+            Invite someone
+            <input
+              type="email"
+              value={inviteEmail}
+              maxLength={254}
+              onChange={(e) => setInviteEmail(e.target.value)}
+              placeholder="name@example.com"
+              className="field mt-1.5 block font-normal"
+            />
+          </label>
+          <button type="submit" disabled={inviting || !inviteEmail.trim()} className="black_btn">
+            <Icon name="mail" size={16} />
+            {inviting ? "Inviting…" : "Invite"}
+          </button>
+        </form>
+      </div>
+
+      <AnimatePresence>
+        {invited && (
+          <motion.p
+            role="status"
+            initial={{ opacity: 0, y: -6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0 }}
+            className="mt-3 flex flex-wrap items-center gap-2 rounded-2xl border border-done/30 bg-done-soft p-3 text-sm text-done-ink"
+          >
+            <Icon name="check" size={16} strokeWidth={2.5} />
+            {invited} is on the team. You can share boards with them now.
+            <a href={inviteMail(invited, session.user.name)} className="font-bold underline">Send invite email</a>
+          </motion.p>
+        )}
+      </AnimatePresence>
+
+      {message && (
+        <p role="alert" className="mt-4 rounded-2xl border border-danger/30 bg-danger-soft p-3 text-sm text-danger-ink">
+          {message}
         </p>
       )}
 
-      {message && <p role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{message}</p>}
-
-      {(summary.state === "done" || summary.state === "error") && (
-        <section className="panel mt-5 max-w-3xl rounded-2xl p-5" aria-live="polite" aria-label="AI team summary">
-          <div className="mb-2 flex items-center justify-between gap-3">
-            <h2 className="text-sm font-semibold uppercase tracking-wider text-gray-500">
-              <span className="orange_gradient">AI</span> summary · {summary.label}
-            </h2>
-            <button onClick={() => setSummary({ state: "idle", text: "", label: "" })} aria-label="Close summary" className="rounded-full px-2 text-lg leading-none text-gray-500 hover:text-black">
-              ×
-            </button>
-          </div>
-          <p className={`whitespace-pre-wrap text-sm leading-relaxed ${summary.state === "error" ? "text-red-700" : "text-gray-700"}`}>{summary.text}</p>
-        </section>
-      )}
+      <AnimatePresence>
+        {summary.state !== "idle" && (
+          <motion.section
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: "auto" }}
+            exit={{ opacity: 0, height: 0 }}
+            transition={SOFT}
+            className="overflow-hidden"
+            aria-live="polite"
+            aria-label="AI team summary"
+          >
+            <div className="relative mt-5 max-w-3xl overflow-hidden rounded-[22px] border border-accent/25 bg-paper p-5 shadow-[var(--shadow-sticker)]">
+              <span className="absolute inset-y-0 left-0 w-1.5 bg-gradient-to-b from-grape via-bubble to-tangerine" aria-hidden="true" />
+              <div className="mb-2 flex items-center justify-between gap-3">
+                <h2 className="flex items-center gap-2 text-sm font-bold">
+                  <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-accent text-white">
+                    <Icon name="sparkle" size={14} />
+                  </span>
+                  AI summary · {summary.label}
+                </h2>
+                {summary.state !== "loading" && <CloseButton onClick={() => setSummary({ state: "idle", text: "", label: "" })} label="Close summary" />}
+              </div>
+              {summary.state === "loading" ? (
+                <div className="space-y-2 py-1" aria-label="Writing the summary">
+                  <Skeleton className="h-3.5 w-11/12" />
+                  <Skeleton className="h-3.5 w-8/12" />
+                  <Skeleton className="h-3.5 w-10/12" />
+                </div>
+              ) : (
+                <p className={`whitespace-pre-wrap text-sm leading-relaxed ${summary.state === "error" ? "text-danger-ink" : "text-ink-soft"}`}>{summary.text}</p>
+              )}
+            </div>
+          </motion.section>
+        )}
+      </AnimatePresence>
 
       <datalist id="departments">
         {departments.map((d) => (
@@ -260,75 +360,100 @@ export default function AdminPage() {
         ))}
       </datalist>
 
-      {people === null && !message && <p className="mt-6 text-sm text-gray-500">Loading the team…</p>}
-      <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {shown.map((p) => (
-          <article key={p.id} className="panel flex flex-col rounded-2xl p-4" aria-label={displayName(p)}>
-            <div className="flex items-center gap-3">
-              <Avatar person={p} large />
-              <span className="min-w-0">
-                <span className="block truncate font-semibold">{displayName(p)}</span>
-                <span className="block truncate text-xs text-gray-500">{p.email}</span>
-              </span>
-            </div>
-            {p.invited && (
-              <p className="mt-2 text-xs text-gray-600">
-                <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 font-medium text-amber-800">Invited</span>{" "}
-                Hasn't signed in yet ·{" "}
-                <a href={inviteMail(p.email, session.user.name)} className="underline">Send invite email</a>
-              </p>
-            )}
+      {people === null && !message && (
+        <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-label="Loading the team">
+          {[0, 1, 2].map((i) => (
+            <Skeleton key={i} className="h-64 rounded-[22px]" />
+          ))}
+        </div>
+      )}
+      <motion.div layout className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <AnimatePresence initial={false}>
+          {shown.map((p, i) => {
+            const c = colorIndex(p.id);
+            return (
+              <motion.article
+                key={p.id}
+                layout
+                initial={{ opacity: 0, y: 16, scale: 0.97 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.95 }}
+                transition={{ ...SOFT, delay: Math.min(i, 8) * 0.04 }}
+                className="relative flex flex-col overflow-hidden rounded-[22px] border border-line bg-paper p-4 shadow-[var(--shadow-sticker)]"
+                aria-label={displayName(p)}
+              >
+                <span className="absolute inset-x-0 top-0 h-16" style={{ background: `linear-gradient(180deg, ${PALETTE[c]}26, transparent)` }} aria-hidden="true" />
+                <div className="relative flex items-center gap-3">
+                  <span className="rounded-full p-0.5" style={{ background: PALETTE[c] }}>
+                    <Avatar person={p} large />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block truncate font-extrabold tracking-tight">{displayName(p)}</span>
+                    <span className="block truncate text-xs text-ink-mute">{p.email}</span>
+                  </span>
+                </div>
+                {p.invited && (
+                  <p className="relative mt-2 text-xs text-ink-mute">
+                    <span className="chip bg-warn-soft text-warn-ink">Invited</span> Hasn't signed in yet ·{" "}
+                    <a href={inviteMail(p.email, session.user.name)} className="font-semibold underline">Send invite email</a>
+                  </p>
+                )}
 
-            <label className="mt-3 block text-xs font-semibold text-gray-500">
-              Department
-              <DepartmentInput person={p} onSave={(value) => setDepartment(p, value)} />
-            </label>
+                <label className="relative mt-3 block text-xs font-bold text-ink-mute">
+                  Department
+                  <DepartmentInput person={p} onSave={(value) => setDepartment(p, value)} />
+                </label>
 
-            <div className="mt-3 flex flex-wrap gap-1.5 text-[11px] font-medium">
-              <span className={`rounded-full border px-2 py-0.5 ${TONES.quiet}`}>{p.stats.open} open</span>
-              <span className={`rounded-full border px-2 py-0.5 ${TONES.quiet}`}>{p.stats.done} done</span>
-              {WARNINGS.filter(([key]) => p.stats[key] > 0).map(([key, text, tone]) => (
-                <span key={key} className={`rounded-full border px-2 py-0.5 ${TONES[tone]}`}>
-                  {p.stats[key]} {text}
-                </span>
-              ))}
-            </div>
-
-            {p.boards.length > 0 && (
-              <div className="mt-3">
-                <p className="text-xs font-semibold text-gray-500">Boards they own</p>
-                <ul className="mt-1 space-y-1">
-                  {p.boards.map((b) => (
-                    <li key={b.id} className="flex items-center justify-between gap-2 text-sm">
-                      <span className="min-w-0 truncate">
-                        {b.title} <span className="text-xs text-gray-500">· {b.cards} cards</span>
-                      </span>
-                      <button
-                        onClick={() => deleteBoard(p, b)}
-                        aria-label={`Delete board ${b.title} for everyone`}
-                        className="shrink-0 rounded-md px-2 py-1 text-xs text-red-700 hover:bg-red-50"
-                      >
-                        Delete
-                      </button>
-                    </li>
+                <div className="relative mt-3 flex flex-wrap gap-1.5">
+                  <span className={`chip ${TONES.quiet}`}>{p.stats.open} open</span>
+                  <span className="chip bg-done-soft text-done-ink">{p.stats.done} done</span>
+                  {WARNINGS.filter(([key]) => p.stats[key] > 0).map(([key, text, tone]) => (
+                    <span key={key} className={`chip ${TONES[tone]}`}>
+                      {p.stats[key]} {text}
+                    </span>
                   ))}
-                </ul>
-              </div>
-            )}
+                </div>
 
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-              <button onClick={() => runSummary(`person:${p.id}`)} disabled={busy} className="outline_btn">
-                AI summary
-              </button>
-              {p.id !== session.user.id && (
-                <button onClick={() => deleteProfile(p)} className="rounded-md px-2 py-1 text-xs text-red-700 hover:bg-red-50">
-                  Delete profile
-                </button>
-              )}
-            </div>
-          </article>
-        ))}
-      </div>
+                {p.boards.length > 0 && (
+                  <div className="relative mt-3">
+                    <p className="text-xs font-bold text-ink-mute">Boards they own</p>
+                    <ul className="mt-1 space-y-0.5">
+                      {p.boards.map((b) => (
+                        <li key={b.id} className="group flex items-center justify-between gap-2 rounded-xl px-1.5 py-1 text-sm hover:bg-canvas">
+                          <span className="flex min-w-0 items-center gap-2 truncate">
+                            <span className="h-2 w-2 shrink-0 rounded-[3px]" style={{ background: PALETTE[colorIndex(b.id)] }} aria-hidden="true" />
+                            <span className="truncate">{b.title}</span>
+                            <span className="shrink-0 text-xs text-ink-mute">· {b.cards} cards</span>
+                          </span>
+                          <button
+                            onClick={() => deleteBoard(p, b)}
+                            aria-label={`Delete board ${b.title} for everyone`}
+                            className="shrink-0 rounded-lg px-2 py-1 text-xs font-semibold text-danger-ink hover:bg-danger-soft"
+                          >
+                            Delete
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                <div className="relative mt-auto flex flex-wrap items-center justify-between gap-2 pt-4">
+                  <button onClick={() => runSummary(`person:${p.id}`)} disabled={busy} className="outline_btn" style={{ borderColor: `${PALETTE[c]}88`, color: PALETTE_INK[c] }}>
+                    <Icon name="sparkle" size={15} />
+                    AI summary
+                  </button>
+                  {p.id !== session.user.id && (
+                    <button onClick={() => deleteProfile(p)} className="rounded-lg px-2 py-1 text-xs font-semibold text-danger-ink hover:bg-danger-soft">
+                      Delete profile
+                    </button>
+                  )}
+                </div>
+              </motion.article>
+            );
+          })}
+        </AnimatePresence>
+      </motion.div>
     </section>
   );
 }
@@ -363,14 +488,4 @@ function DepartmentInput({ person, onSave }) {
 function inviteMail(email, from) {
   const body = `Hi,\n\nYou're invited to Trello Dashboard, our team's project board.\nSign in with Google as ${email} here: ${window.location.origin}\n\n${from || ""}`;
   return `mailto:${email}?subject=${encodeURIComponent("You're invited to Trello Dashboard")}&body=${encodeURIComponent(body)}`;
-}
-
-/** Centered message with one action. */
-function Notice({ text, children }) {
-  return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-4 p-8 text-center">
-      <p className="text-gray-600">{text}</p>
-      {children}
-    </div>
-  );
 }

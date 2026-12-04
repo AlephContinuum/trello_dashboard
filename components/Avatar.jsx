@@ -13,7 +13,7 @@ export default function Avatar({ person, small, large }) {
       role="img"
       aria-label={label}
       title={label}
-      className={`${size} inline-flex shrink-0 items-center justify-center rounded-full bg-orange-100 font-semibold text-orange-800 ring-2 ring-white`}
+      className={`${size} inline-flex shrink-0 items-center justify-center rounded-full bg-accent-soft font-bold text-accent-ink ring-2 ring-white`}
     >
       {label[0].toUpperCase()}
     </span>
