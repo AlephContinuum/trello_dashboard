@@ -27,6 +27,9 @@ export default function AdminPage() {
   const [message, setMessage] = useState("");
   const [choice, setPick] = useState("all"); // "all" | "dept:<name>" | "person:<id>"
   const [summary, setSummary] = useState({ state: "idle", text: "", label: "" }); // idle | loading | done | error
+  const [inviteEmail, setInviteEmail] = useState("");
+  const [inviting, setInviting] = useState(false);
+  const [invited, setInvited] = useState(""); // the last email invited, for the "send invite email" link
 
   const loadPeople = () =>
     fetch(`/api/admin/people?today=${todayLocal()}`)
@@ -134,6 +137,47 @@ export default function AdminPage() {
     await loadPeople();
   };
 
+  // Deletes a profile, the boards it owns (for everyone) and its place on other boards
+  const deleteProfile = async (person) => {
+    const n = person.boards.length;
+    if (!confirm(`Delete ${displayName(person)}'s profile${n ? ` and their ${n} board${n === 1 ? "" : "s"}, for everyone` : ""}? This can't be undone.`)) return;
+    setMessage("");
+    try {
+      const res = await fetch(`/api/admin/people/${person.id}`, { method: "DELETE" });
+      if (!res.ok && res.status !== 404) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || "Could not delete the profile");
+      }
+    } catch (e) {
+      setMessage(`${displayName(person)}: ${e instanceof TypeError ? "Could not reach the server" : e.message}`);
+    }
+    await loadPeople();
+  };
+
+  const invite = async (e) => {
+    e.preventDefault();
+    const email = inviteEmail.trim();
+    if (!email || inviting) return;
+    setInviting(true);
+    setMessage("");
+    try {
+      const res = await fetch("/api/admin/people", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Could not invite them");
+      setInviteEmail("");
+      setInvited(data.email);
+      await loadPeople();
+    } catch (e) {
+      setMessage(e instanceof TypeError ? "Could not reach the server" : e.message);
+    } finally {
+      setInviting(false);
+    }
+  };
+
   const busy = summary.state === "loading";
 
   return (
@@ -171,6 +215,29 @@ export default function AdminPage() {
         </button>
       </div>
 
+      <form onSubmit={invite} className="mt-4 flex flex-wrap items-end gap-3">
+        <label className="text-sm font-semibold">
+          Invite someone
+          <input
+            type="email"
+            value={inviteEmail}
+            maxLength={254}
+            onChange={(e) => setInviteEmail(e.target.value)}
+            placeholder="name@example.com"
+            className="field mt-1.5 block w-72 font-normal"
+          />
+        </label>
+        <button type="submit" disabled={inviting || !inviteEmail.trim()} className="outline_btn">
+          {inviting ? "Inviting…" : "Invite"}
+        </button>
+      </form>
+      {invited && (
+        <p role="status" className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
+          {invited} is on the team. You can share boards with them now.{" "}
+          <a href={inviteMail(invited, session.user.name)} className="font-semibold underline">Send invite email</a>
+        </p>
+      )}
+
       {message && <p role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{message}</p>}
 
       {(summary.state === "done" || summary.state === "error") && (
@@ -204,6 +271,13 @@ export default function AdminPage() {
                 <span className="block truncate text-xs text-gray-500">{p.email}</span>
               </span>
             </div>
+            {p.invited && (
+              <p className="mt-2 text-xs text-gray-600">
+                <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 font-medium text-amber-800">Invited</span>{" "}
+                Hasn't signed in yet ·{" "}
+                <a href={inviteMail(p.email, session.user.name)} className="underline">Send invite email</a>
+              </p>
+            )}
 
             <label className="mt-3 block text-xs font-semibold text-gray-500">
               Department
@@ -242,9 +316,16 @@ export default function AdminPage() {
               </div>
             )}
 
-            <button onClick={() => runSummary(`person:${p.id}`)} disabled={busy} className="outline_btn mt-4 self-start">
-              AI summary
-            </button>
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+              <button onClick={() => runSummary(`person:${p.id}`)} disabled={busy} className="outline_btn">
+                AI summary
+              </button>
+              {p.id !== session.user.id && (
+                <button onClick={() => deleteProfile(p)} className="rounded-md px-2 py-1 text-xs text-red-700 hover:bg-red-50">
+                  Delete profile
+                </button>
+              )}
+            </div>
           </article>
         ))}
       </div>
@@ -276,6 +357,12 @@ function DepartmentInput({ person, onSave }) {
       className="field mt-1 font-normal"
     />
   );
+}
+
+/** A mailto link that opens the admin's own email app with the invite written out. */
+function inviteMail(email, from) {
+  const body = `Hi,\n\nYou're invited to Trello Dashboard, our team's project board.\nSign in with Google as ${email} here: ${window.location.origin}\n\n${from || ""}`;
+  return `mailto:${email}?subject=${encodeURIComponent("You're invited to Trello Dashboard")}&body=${encodeURIComponent(body)}`;
 }
 
 /** Centered message with one action. */

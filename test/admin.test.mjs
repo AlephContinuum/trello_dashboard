@@ -98,3 +98,11 @@ test("teamAsText keeps everyone, with exact counts, when many busy people share 
   const tooMany = Array.from({ length: MAX_TEAM + 1 }, (_, i) => ({ id: i.toString(16).padStart(24, "0"), name: `P${i}`, email: "", department: "" }));
   assert.throws(() => teamAsText(tooMany, [], TODAY), ValidationError);
 });
+
+test("cleanEmail tidies an invite address and rejects bad ones", async () => {
+  const { cleanEmail } = await import("../lib/admin.js");
+  assert.equal(cleanEmail("  Someone@Example.COM "), "someone@example.com");
+  for (const bad of ["", "no-at-sign", "a@b", "two @spaces.com", 42, null, `${"a".repeat(250)}@x.io`]) {
+    assert.throws(() => cleanEmail(bad), /email/i);
+  }
+});

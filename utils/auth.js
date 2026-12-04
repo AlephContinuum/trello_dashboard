@@ -26,7 +26,11 @@ export const authOptions = {
           { $setOnInsert: { email: profile.email, name: profile.name, image: profile.picture } },
           { upsert: true, new: true, includeResultMetadata: true }
         );
-        if (!result.lastErrorObject?.updatedExisting) {
+        // An invited person's first sign-in counts as new. The `invited: true` filter lets only one tab win.
+        const invitee = result.lastErrorObject?.updatedExisting
+          ? await User.findOneAndUpdate({ _id: result.value._id, invited: true }, { $set: { name: profile.name, image: profile.picture, invited: false } })
+          : null;
+        if (!result.lastErrorObject?.updatedExisting || invitee) {
           // The sample board is a nice-to-have: if it fails, still let the user in
           await Board.create({ owner: result.value._id, ...demoBoard(randomUUID) }).catch((error) =>
             console.error("Sample board failed:", error.message)
@@ -65,5 +69,10 @@ export const authOptions = {
 /** The signed-in user's id, taken from the session on the server (never from the request body). */
 export const getSessionUserId = async () => {
   const session = await getServerSession(authOptions);
-  return session?.user?.id ?? null;
+  const id = session?.user?.id;
+  if (!id) return null;
+  // A profile an admin deleted keeps a valid session cookie, so check the user still exists.
+  // shortcut: one extra indexed query per request; cache it if traffic grows
+  await connectToDB();
+  return (await User.exists({ _id: id })) ? id : null;
 };
