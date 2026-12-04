@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isAdmin, cleanDepartment, boardsOf, workStats, teamAsText, MAX_TEAM } from "../lib/admin.js";
+import { isAdmin, cleanDepartment, boardsOf, workStats, workCards, teamAsText, MAX_TEAM } from "../lib/admin.js";
 import { ValidationError } from "../lib/board.js";
 
 const ANA = "a".repeat(24);
@@ -104,5 +104,16 @@ test("cleanEmail tidies an invite address and rejects bad ones", async () => {
   assert.equal(cleanEmail("  Someone@Example.COM "), "someone@example.com");
   for (const bad of ["", "no-at-sign", "a@b", "two @spaces.com", 42, null, `${"a".repeat(250)}@x.io`]) {
     assert.throws(() => cleanEmail(bad), /email/i);
+  }
+});
+
+test("workCards lists exactly the cards workStats counts", () => {
+  for (const id of [...new Set(boards.flatMap((b) => [String(b.owner), ...b.members.map((m) => String(m.user))]))]) {
+    const cards = workCards(boardsOf(boards, id), id, TODAY);
+    const stats = workStats(boardsOf(boards, id), id, TODAY);
+    assert.equal(cards.filter((c) => !c.done).length, stats.open);
+    assert.equal(cards.filter((c) => c.done).length, stats.done);
+    assert.equal(cards.filter((c) => c.overdue).length, stats.overdue);
+    for (const c of cards) assert.ok(c.title && c.listTitle !== undefined && "boardTitle" in c);
   }
 });

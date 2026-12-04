@@ -1,17 +1,20 @@
 import Board from "@models/board";
 import User from "@models/user";
 import { viewerDay } from "@lib/board";
-import { boardsOf, cleanDepartment, cleanEmail, workStats } from "@lib/admin";
+import { boardsOf, cleanDepartment, cleanEmail, workCards, workStats } from "@lib/admin";
+import { roleOf } from "@lib/access";
 import { json, error, withAdmin } from "@utils/api";
 
-// GET /api/admin/people?today=YYYY-MM-DD (admins only): everyone, their department and card counts
-export const GET = withAdmin(async (req) => {
+// GET /api/admin/people?today=YYYY-MM-DD (admins only): everyone, their department, card counts and the cards behind them
+export const GET = withAdmin(async (req, context, admin) => {
   const today = viewerDay(new URL(req.url).searchParams.get("today"));
   // shortcut: loads every user and board; fine for one team, count in a MongoDB aggregation if it grows to thousands of boards
   const [users, boards] = await Promise.all([
     User.find({}).select("name email image department invited").sort({ name: 1 }).lean(),
     Board.find({}).select("owner title members lists").sort({ updatedAt: -1 }).lean(),
   ]);
+  // Boards the admin is on, so the Team page links only to boards that will open for them
+  const mine = new Set(boards.filter((b) => roleOf(b, admin.id)).map((b) => String(b._id)));
   const people = users.map((u) => ({
     id: String(u._id),
     name: u.name ?? "",
@@ -20,6 +23,7 @@ export const GET = withAdmin(async (req) => {
     department: u.department ?? "",
     invited: Boolean(u.invited),
     stats: workStats(boardsOf(boards, u._id), u._id, today),
+    cards: workCards(boardsOf(boards, u._id), u._id, today).map((c) => ({ ...c, canOpen: mine.has(c.boardId) })),
     // Boards this person owns, so an admin can delete one for everyone
     boards: boards
       .filter((b) => String(b.owner) === String(u._id))

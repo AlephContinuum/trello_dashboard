@@ -7,7 +7,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { todayLocal } from "@lib/board";
 import Avatar, { displayName } from "@components/Avatar";
 import AiText from "@components/AiText";
-import { AnimatedNumber, CloseButton, Icon, Notice, PALETTE, PALETTE_INK, SOFT, Skeleton, colorIndex, useToast } from "@components/ui";
+import { AnimatedNumber, CloseButton, Icon, Modal, Notice, PALETTE, PALETTE_INK, SOFT, Skeleton, colorIndex, useToast } from "@components/ui";
 
 const TONES = {
   danger: "bg-danger-soft text-danger-ink",
@@ -35,6 +35,7 @@ export default function AdminPage() {
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviting, setInviting] = useState(false);
   const [invited, setInvited] = useState(""); // the last email invited, for the "send invite email" link
+  const [detail, setDetail] = useState(null); // which stat tile is open: "people" | "open" | "done" | "overdue"
 
   const loadPeople = () =>
     fetch(`/api/admin/people?today=${todayLocal()}`)
@@ -219,19 +220,24 @@ export default function AdminPage() {
       {/* Team totals */}
       <div className="mt-7 grid grid-cols-2 gap-3 lg:grid-cols-4">
         {[
-          ["People", totals?.people, "team", 0],
-          ["Open cards", totals?.open, "flag", 1],
-          ["Done", totals?.done, "check", 2],
-          ["Overdue", totals?.overdue, "calendar", 4],
-        ].map(([label, value, icon, c], i) =>
+          ["People", totals?.people, "team", 0, "people"],
+          ["Open cards", totals?.open, "flag", 1, "open"],
+          ["Done", totals?.done, "check", 2, "done"],
+          ["Overdue", totals?.overdue, "calendar", 4, "overdue"],
+        ].map(([label, value, icon, c, kind], i) =>
           totals ? (
-            <motion.div
+            <motion.button
               key={label}
+              type="button"
+              onClick={() => setDetail(kind)}
+              aria-haspopup="dialog"
+              aria-label={`${value} ${label.toLowerCase()}: show them`}
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ ...SOFT, delay: i * 0.06 }}
               whileHover={{ y: -3 }}
-              className="flex items-center gap-3 rounded-[20px] border border-line bg-paper p-4 shadow-[var(--shadow-sticker)]"
+              whileTap={{ scale: 0.97 }}
+              className="group flex items-center gap-3 rounded-[20px] border border-line bg-paper p-4 text-left shadow-[var(--shadow-sticker)] transition-[border-color,box-shadow] hover:border-line-strong hover:shadow-[var(--shadow-lift)]"
             >
               <span className="flex h-10 w-10 items-center justify-center rounded-2xl text-white" style={{ background: PALETTE[c] }}>
                 <Icon name={icon} size={18} />
@@ -242,12 +248,27 @@ export default function AdminPage() {
                 </span>
                 <span className="block text-xs font-semibold text-ink-mute">{label}</span>
               </span>
-            </motion.div>
+              <Icon name="arrow" size={16} className="ml-auto text-ink-mute opacity-0 transition-all group-hover:translate-x-0.5 group-hover:opacity-100 group-focus-visible:opacity-100" />
+            </motion.button>
           ) : (
             <Skeleton key={label} className="h-[76px] rounded-[20px]" />
           )
         )}
       </div>
+
+      <AnimatePresence>
+        {detail && people && (
+          <StatDetail
+            kind={detail}
+            people={people}
+            onClose={() => setDetail(null)}
+            onPickPerson={(id) => {
+              setPick(`person:${id}`);
+              setDetail(null);
+            }}
+          />
+        )}
+      </AnimatePresence>
 
       {/* Controls: filter + briefing, invite */}
       <div className="mt-6 grid grid-cols-1 gap-3 lg:grid-cols-2">
@@ -491,4 +512,142 @@ function DepartmentInput({ person, onSave }) {
 function inviteMail(email, from) {
   const body = `Hi,\n\nYou're invited to Trello Dashboard, our team's project board.\nSign in with Google as ${email} here: ${window.location.origin}\n\n${from || ""}`;
   return `mailto:${email}?subject=${encodeURIComponent("You're invited to Trello Dashboard")}&body=${encodeURIComponent(body)}`;
+}
+
+const DETAIL = {
+  people: { title: "People", icon: "team", color: 0, empty: "Nobody on the team yet." },
+  open: { title: "Open cards", icon: "flag", color: 1, empty: "No open cards. Everything is done!" },
+  done: { title: "Done", icon: "check", color: 2, empty: "Nothing finished yet." },
+  overdue: { title: "Overdue", icon: "calendar", color: 4, empty: "Nothing is overdue. Nice!" },
+};
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const day = (d) => `${MONTHS.at(Number(d.slice(5, 7)) - 1)} ${Number(d.slice(8))}`;
+// Most pressing first: overdue, due soon, urgent, high, then the rest
+const rank = (c) => (c.overdue ? 0 : c.dueSoon ? 1 : c.priority === "urgent" ? 2 : c.priority === "high" ? 3 : 4);
+
+/** The dialog behind a stat tile: the people, or the exact cards that make up the number, grouped by person. */
+function StatDetail({ kind, people, onClose, onPickPerson }) {
+  const look = DETAIL[kind];
+  const pickCards = (p) =>
+    p.cards.filter((c) => (kind === "done" ? c.done : kind === "overdue" ? c.overdue : !c.done)).sort((a, b) => rank(a) - rank(b));
+  const groups = kind === "people" ? [] : people.map((p) => ({ person: p, cards: pickCards(p) })).filter((g) => g.cards.length);
+  const total = groups.reduce((n, g) => n + g.cards.length, 0);
+
+  return (
+    <Modal onClose={onClose} labelledBy="stat-detail-title" wide accent={PALETTE[look.color]}>
+      <div className="flex items-center justify-between gap-3">
+        <h2 id="stat-detail-title" className="flex items-center gap-2.5 text-xl font-extrabold tracking-tight">
+          <span className="flex h-8 w-8 items-center justify-center rounded-xl text-white" style={{ background: PALETTE[look.color] }}>
+            <Icon name={look.icon} size={16} />
+          </span>
+          {look.title}
+          <span className="chip bg-[#17131f]/[0.06] text-ink-soft">{kind === "people" ? people.length : total}</span>
+        </h2>
+        <CloseButton onClick={onClose} />
+      </div>
+
+      <div className="mt-4 max-h-[62vh] space-y-3 overflow-y-auto pr-1">
+        {kind === "people" ? (
+          people.length === 0 ? (
+            <p className="py-6 text-center text-sm text-ink-mute">{look.empty}</p>
+          ) : (
+            <ul className="space-y-1.5">
+              {people.map((p, i) => (
+                <motion.li key={p.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SOFT, delay: Math.min(i, 10) * 0.03 }}>
+                  <button
+                    type="button"
+                    onClick={() => onPickPerson(p.id)}
+                    className="group flex w-full items-center gap-3 rounded-2xl border border-line bg-paper p-2.5 text-left transition-colors hover:border-line-strong hover:bg-canvas"
+                  >
+                    <Avatar person={p} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-bold">{displayName(p)}</span>
+                      <span className="block truncate text-xs text-ink-mute">{p.department || p.email}</span>
+                    </span>
+                    <span className="flex shrink-0 flex-wrap justify-end gap-1">
+                      <span className={`chip ${TONES.quiet}`}>{p.stats.open} open</span>
+                      <span className="chip bg-done-soft text-done-ink">{p.stats.done} done</span>
+                      {p.stats.overdue > 0 && <span className="chip bg-danger-soft text-danger-ink">{p.stats.overdue} overdue</span>}
+                    </span>
+                    <span className="hidden text-xs font-semibold text-accent-ink sm:inline">Show only them</span>
+                  </button>
+                </motion.li>
+              ))}
+            </ul>
+          )
+        ) : groups.length === 0 ? (
+          <p className="py-6 text-center text-sm text-ink-mute">{look.empty}</p>
+        ) : (
+          groups.map((g, gi) => (
+            <motion.section
+              key={g.person.id}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ ...SOFT, delay: Math.min(gi, 8) * 0.05 }}
+              className="rounded-2xl bg-canvas p-3"
+              aria-label={displayName(g.person)}
+            >
+              <div className="mb-2 flex items-center gap-2">
+                <Avatar person={g.person} small />
+                <span className="text-sm font-bold">{displayName(g.person)}</span>
+                <span className="text-xs text-ink-mute">
+                  {g.cards.length} card{g.cards.length === 1 ? "" : "s"}
+                </span>
+              </div>
+              <ul className="space-y-1.5">
+                {g.cards.map((c) => (
+                  <li key={`${c.boardId}-${c.id}`}>
+                    <CardRow card={c} />
+                  </li>
+                ))}
+              </ul>
+            </motion.section>
+          ))
+        )}
+      </div>
+      {kind !== "people" && (
+        <p className="mt-3 text-xs text-ink-mute">
+          Each person's own cards: assigned to them, or unassigned on boards they own. A card links to its board when you are on that board.
+        </p>
+      )}
+    </Modal>
+  );
+}
+
+/** One card in the stat dialog: title, where it lives, and its warnings. */
+function CardRow({ card: c }) {
+  const body = (
+    <>
+      <span
+        className={`mt-1 h-2.5 w-2.5 shrink-0 rounded-full ${c.done ? "bg-done" : c.overdue ? "bg-danger" : c.dueSoon ? "bg-warn" : "bg-line-strong"}`}
+        aria-hidden="true"
+      />
+      <span className="min-w-0 flex-1">
+        <span className={`block text-sm font-semibold break-words ${c.done ? "text-ink-mute" : "text-ink"}`}>{c.title}</span>
+        <span className="block truncate text-xs text-ink-mute">
+          {c.boardTitle} · {c.listTitle}
+        </span>
+      </span>
+      <span className="flex shrink-0 flex-wrap justify-end gap-1">
+        {c.priority === "urgent" && <span className="chip bg-danger-soft text-danger-ink">Urgent</span>}
+        {c.priority === "high" && <span className="chip bg-warn-soft text-warn-ink">High</span>}
+        {c.dueDate && !c.done && (
+          <span className={`chip ${c.overdue ? "bg-danger-soft text-danger-ink" : c.dueSoon ? "bg-warn-soft text-warn-ink" : TONES.quiet}`}>
+            {c.overdue ? "Overdue · " : "Due "}
+            {day(c.dueDate)}
+          </span>
+        )}
+        {c.behindPlan && !c.overdue && <span className="chip bg-plan-soft text-plan-ink">Behind plan</span>}
+        {c.done && <span className="chip bg-done-soft text-done-ink">Done</span>}
+      </span>
+    </>
+  );
+  return c.canOpen ? (
+    <Link href={`/boards/${c.boardId}`} className="group flex items-start gap-2.5 rounded-xl bg-paper p-2.5 shadow-[var(--shadow-sticker)] transition-colors hover:bg-accent-soft">
+      {body}
+      <Icon name="arrow" size={14} className="mt-0.5 shrink-0 text-ink-mute transition-transform group-hover:translate-x-0.5" />
+    </Link>
+  ) : (
+    <div className="flex items-start gap-2.5 rounded-xl bg-paper p-2.5 shadow-[var(--shadow-sticker)]">{body}</div>
+  );
 }
