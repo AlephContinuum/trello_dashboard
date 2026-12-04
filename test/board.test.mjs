@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cleanBoard, moveCard, demoBoard, boardAsText, cardStatus, isDoneList, addDays, todayLocal, ValidationError } from "../lib/board.js";
+import { cleanBoard, moveCard, demoBoard, boardAsText, cardStatus, isDoneList, renameList, addDays, todayLocal, ValidationError } from "../lib/board.js";
 
 const TODAY = "2026-12-03";
 
@@ -33,6 +33,11 @@ test("cleanBoard checks priority and dates, and keeps the Done flag", () => {
   // Boards saved before the flag existed: a list called "Done" still counts as done
   assert.equal(isDoneList({ title: " done " }), true);
   assert.equal(isDoneList({ title: "Done", isDone: false }), false);
+  // Renaming: the mark follows the name "Done", and a hand-set mark survives other renames
+  assert.equal(renameList({ title: "Done", isDone: true }, "Code Review").isDone, false);
+  assert.equal(renameList({ title: "Review", isDone: false }, " done ").isDone, true);
+  assert.equal(renameList({ title: "Shipped", isDone: true }, "Shipped v2").isDone, true);
+  assert.equal(renameList({ title: "To do", isDone: false }, "Doing").isDone, false);
 });
 
 test("boardAsText gives the AI today's date, tags and warnings", () => {

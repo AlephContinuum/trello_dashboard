@@ -6,7 +6,7 @@ import { signIn } from "next-auth/react";
 import { DragDropContext, Droppable, Draggable } from "@hello-pangea/dnd";
 import { AnimatePresence, motion } from "motion/react";
 
-import { moveCard, LIMITS, PRIORITIES, cardStatus, isDoneList, todayLocal } from "@lib/board";
+import { moveCard, LIMITS, PRIORITIES, cardStatus, isDoneList, renameList, todayLocal } from "@lib/board";
 import Avatar, { displayName } from "@components/Avatar";
 import AiText from "@components/AiText";
 import {
@@ -395,7 +395,7 @@ export default function Board({ id }) {
                     value={list.title}
                     max={LIMITS.title}
                     label="List title"
-                    onSave={(title) => updateList(list.id, (l) => ({ ...l, title }))}
+                    onSave={(title) => updateList(list.id, (l) => renameList(l, title))}
                     readOnly={!canEdit}
                     className="flex-1 text-[15px] font-bold tracking-tight"
                   />
