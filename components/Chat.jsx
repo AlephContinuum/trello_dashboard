@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from "motion/react";
 
 import { todayLocal } from "@lib/board";
 import { Icon, SPRING } from "@components/ui";
+import AiText from "@components/AiText";
 
 const QUICK = [
   ["My summary", "Give me a short summary of all my work: what's done, in progress and still to do."],
@@ -125,7 +126,7 @@ export default function Chat() {
               </motion.div>
             )}
             {messages.map((m, i) => (
-              <motion.p
+              <motion.div
                 key={i}
                 initial={{ opacity: 0, y: 10, scale: 0.97 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -138,8 +139,8 @@ export default function Chat() {
                       : "rounded-bl-md bg-canvas text-ink"
                 }`}
               >
-                {m.content}
-              </motion.p>
+                {m.role === "assistant" && !m.error ? <AiText text={m.content} compact /> : m.content}
+              </motion.div>
             ))}
             {busy && (
               <p className="flex w-fit items-center gap-1 rounded-[18px] rounded-bl-md bg-canvas px-3.5 py-3">

@@ -8,6 +8,7 @@ import { AnimatePresence, motion } from "motion/react";
 
 import { moveCard, LIMITS, PRIORITIES, cardStatus, isDoneList, todayLocal } from "@lib/board";
 import Avatar, { displayName } from "@components/Avatar";
+import AiText from "@components/AiText";
 import {
   AnimatedNumber,
   CloseButton,
@@ -361,8 +362,10 @@ export default function Board({ id }) {
                     <Skeleton className="h-3.5 w-9/12" />
                     <Skeleton className="h-3.5 w-10/12" />
                   </div>
+                ) : summary.state === "error" ? (
+                  <p className="text-sm leading-relaxed text-danger-ink">{summary.text}</p>
                 ) : (
-                  <p className={`whitespace-pre-wrap text-sm leading-relaxed ${summary.state === "error" ? "text-danger-ink" : "text-ink-soft"}`}>{summary.text}</p>
+                  <AiText text={summary.text} />
                 )}
               </div>
             </motion.section>
