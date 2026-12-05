@@ -9,6 +9,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { moveCard, LIMITS, PRIORITIES, cardStatus, isDoneList, renameList, todayLocal } from "@lib/board";
 import Avatar, { displayName } from "@components/Avatar";
 import AiText from "@components/AiText";
+import { useJelly } from "@components/effects";
 import {
   AnimatedNumber,
   CloseButton,
@@ -49,7 +50,10 @@ export default function Board({ id }) {
   const queue = useRef(Promise.resolve()); // saves run one after another, in order
   const pending = useRef(0);
   const unsaved = useRef(false); // last save failed; cleared by the next successful save (it sends the whole board)
+  const scroller = useRef(null); // the sideways board scroll, which drives the cards' jelly
+  const dragging = useRef(false); // freezes the jelly while a card is dragged
   const version = useRef(null); // updatedAt of the last save we know about, so others' newer saves aren't overwritten
+  useJelly(scroller, { axis: "x", sourceRef: scroller, pausedRef: dragging, ready: status === "ready" });
 
   useEffect(() => {
     fetch(`/api/boards/${id}`)
@@ -376,8 +380,17 @@ export default function Board({ id }) {
       </motion.div>
 
       {/* Columns. No transforms or filters from here down to the cards (drag-and-drop) */}
-      <DragDropContext onDragEnd={onDragEnd}>
-        <div className="soft-scroll flex flex-1 items-start gap-4 overflow-x-auto px-4 pt-5 pb-10 sm:px-8">
+      <DragDropContext
+        onBeforeCapture={() => {
+          dragging.current = true;
+          scroller.current?.style.setProperty("--jelly", "0"); // cards stand still before the drag measures them
+        }}
+        onDragEnd={(result) => {
+          dragging.current = false;
+          onDragEnd(result);
+        }}
+      >
+        <div ref={scroller} className="soft-scroll flex flex-1 items-start gap-4 overflow-x-auto px-4 pt-5 pb-10 sm:px-8">
           {board.lists.map((list, i) => {
             const isDone = isDoneList(list);
             const color = isDone ? "#12b76a" : colOf(i);
@@ -459,7 +472,9 @@ export default function Board({ id }) {
                                     setOpenCard({ listId: list.id, cardId: card.id });
                                   }
                                 }}
-                                className="block cursor-pointer rounded-[14px] outline-offset-2"
+                                // Jelly on this inner handle only, never on the li the drag library moves
+                                className={`block cursor-pointer rounded-[14px] outline-offset-2 ${snapshot.isDragging ? "" : "jelly-x"}`}
+                                style={{ "--lag": 0.7 + (i % 4) * 0.18 }}
                               >
                                 <CardFace
                                   card={card}

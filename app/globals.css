@@ -273,3 +273,62 @@
     scrollbar-color: var(--color-line-strong) transparent;
   }
 }
+
+/* ---------- Living floor effects (components/effects.jsx) ---------- */
+@layer components {
+  /* Blueprint Reveal: a drawing on blueprint paper, shown through two pointer-following blobs.
+     --r is 0 at rest, so nothing shows until the pointer arrives. Grid matches the 22 px floor. */
+  .blueprint {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    pointer-events: none;
+    overflow: hidden;
+    border-radius: inherit;
+    color: #fff;
+    background-color: #1b3d9e;
+    background-image:
+      linear-gradient(rgb(255 255 255 / 0.16) 1px, transparent 1px),
+      linear-gradient(90deg, rgb(255 255 255 / 0.16) 1px, transparent 1px),
+      linear-gradient(rgb(255 255 255 / 0.06) 1px, transparent 1px),
+      linear-gradient(90deg, rgb(255 255 255 / 0.06) 1px, transparent 1px);
+    background-size: 22px 22px, 22px 22px, 5.5px 5.5px, 5.5px 5.5px;
+    font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+    --r: 0px;
+    --ax: 0px;
+    --ay: 0px;
+    --bx: 0px;
+    --by: 0px;
+    -webkit-mask-image:
+      radial-gradient(circle var(--r) at var(--ax) var(--ay), #000 97%, transparent 100%),
+      radial-gradient(circle calc(var(--r) * 0.62) at var(--bx) var(--by), #000 96%, transparent 100%);
+    mask-image:
+      radial-gradient(circle var(--r) at var(--ax) var(--ay), #000 97%, transparent 100%),
+      radial-gradient(circle calc(var(--r) * 0.62) at var(--bx) var(--by), #000 96%, transparent 100%);
+  }
+  /* Blueprint line work: dashed outlines and tick labels */
+  .bp-line {
+    border: 1.5px dashed rgb(255 255 255 / 0.85);
+  }
+  .bp-label {
+    font-size: 10px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: rgb(255 255 255 / 0.85);
+  }
+
+  /* Jelly Scroll: lag behind a scroll by --jelly px (written by useJelly), scaled per widget by --lag.
+     Only ever on a card's inner handle or on tiles: never on a list, column or the board scroller. */
+  .jelly-y {
+    transform: translateY(calc(var(--jelly, 0) * var(--lag, 1) * 0.7px)) skewY(calc(var(--jelly, 0) * var(--lag, 1) * 0.04deg));
+  }
+  .jelly-x {
+    transform: translateX(calc(var(--jelly, 0) * var(--lag, 1) * 0.5px)) skewX(calc(var(--jelly, 0) * var(--lag, 1) * -0.12deg));
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .jelly-x,
+    .jelly-y {
+      transform: none;
+    }
+  }
+}

@@ -6,6 +6,7 @@ import { signIn, useSession } from "next-auth/react";
 import { motion } from "motion/react";
 
 import { AnimatedNumber, EmptyState, Icon, PALETTE, PALETTE_INK, SOFT, SPRING, Skeleton, colorIndex, timeAgo, useToast } from "@components/ui";
+import { BlueprintReveal, ParticleField, useJelly } from "@components/effects";
 
 const greeting = () => {
   const h = new Date().getHours();
@@ -21,6 +22,8 @@ export default function Home() {
   const [message, setMessage] = useState("");
   const [creating, setCreating] = useState(false);
   const busy = useRef(false);
+  const page = useRef(null);
+  useJelly(page, { ready: status === "authenticated" });
 
   useEffect(() => {
     if (status !== "authenticated") return;
@@ -73,9 +76,10 @@ export default function Home() {
   const recent = boards ? [...boards].sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt)).slice(0, 5) : [];
 
   return (
-    <section className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-8 lg:py-10">
-      {/* Greeting + quick create */}
-      <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+    <section ref={page} className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-8 lg:py-10">
+      {/* Greeting + quick create, over the particle floor */}
+      <div className="relative isolate flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+        <ParticleField className="-inset-x-4 -top-8 -bottom-8 sm:-inset-x-8 lg:-top-10" />
         <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={SOFT}>
           <p className="eyebrow">{new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}</p>
           <h1 className="mt-1 text-4xl font-extrabold tracking-[-0.03em] sm:text-5xl">
@@ -114,8 +118,9 @@ export default function Home() {
               animate={{ opacity: 1, y: 0 }}
               transition={{ ...SOFT, delay: i * 0.06 }}
               whileHover={{ y: -3 }}
-              className="relative overflow-hidden rounded-[20px] border border-line bg-paper p-4 shadow-[var(--shadow-sticker)]"
             >
+            {/* Jelly on an inner layer: motion owns the outer transform */}
+            <div className="jelly-y relative h-full overflow-hidden rounded-[20px] border border-line bg-paper p-4 shadow-[var(--shadow-sticker)]" style={{ "--lag": 0.55 + i * 0.12 }}>
               <span
                 className="absolute -top-6 -right-6 h-20 w-20 rounded-full opacity-15"
                 style={{ background: PALETTE[s.color] }}
@@ -128,6 +133,7 @@ export default function Home() {
                 <AnimatedNumber value={s.value} />
               </p>
               <p className="text-sm font-medium text-ink-mute">{s.label}</p>
+            </div>
             </motion.div>
           ) : (
             <Skeleton key={s} className="h-[124px] rounded-[20px]" />
@@ -204,8 +210,26 @@ function BoardTile({ board: b, index }) {
     >
       <Link
         href={`/boards/${b.id}`}
-        className="group relative flex h-44 flex-col justify-between overflow-hidden rounded-[22px] border border-line bg-paper p-5 shadow-[var(--shadow-sticker)] transition-shadow hover:shadow-[var(--shadow-lift)]"
+        className="jelly-y group relative flex h-44 flex-col justify-between overflow-hidden rounded-[22px] border border-line bg-paper p-5 shadow-[var(--shadow-sticker)] transition-shadow hover:shadow-[var(--shadow-lift)]"
+        style={{ "--lag": 1 + Math.floor(index / 2) * 0.15 + (index % 2) * 0.08 }}
       >
+        {/* The tile's blueprint: the same layout as line work, under a liquid lens that follows the pointer */}
+        <BlueprintReveal>
+          <span className="bp-label absolute top-5 left-5">Board · {b.role}</span>
+          <span className="absolute top-10 right-24 left-5 line-clamp-2 text-lg leading-snug font-bold break-words">{b.title}</span>
+          <span className="bp-label absolute bottom-5 left-5">
+            {b.cardCount} card{b.cardCount === 1 ? "" : "s"}
+            {b.updatedAt && ` · ${new Date(b.updatedAt).toLocaleDateString(undefined, { day: "numeric", month: "short" })}`}
+          </span>
+          <span className="absolute right-5 bottom-5 flex items-end gap-1.5">
+            {bars.map((h, k) => (
+              <span key={k} className="bp-line w-3.5 rounded-full" style={{ height: h }} />
+            ))}
+          </span>
+          <span className="bp-label absolute right-5" style={{ bottom: 28 + Math.max(...bars) }}>
+            ↕ {Math.max(...bars)}
+          </span>
+        </BlueprintReveal>
         <span className="absolute inset-y-0 right-0 w-28 opacity-90" style={{ background: `linear-gradient(135deg, transparent, ${PALETTE[c]}22)` }} aria-hidden="true" />
         <span className="absolute right-5 bottom-5 flex items-end gap-1.5" aria-hidden="true">
           {bars.map((h, k) => (
@@ -244,7 +268,8 @@ function Landing() {
     { title: "Done", color: 2, cards: ["Sign in with Google", "Get a sample board"] },
   ];
   return (
-    <section className="mx-auto grid w-full max-w-6xl flex-1 items-center gap-12 px-4 py-10 sm:px-8 lg:grid-cols-2">
+    <section className="relative isolate mx-auto grid w-full max-w-6xl flex-1 items-center gap-12 px-4 py-10 sm:px-8 lg:grid-cols-2">
+      <ParticleField className="inset-0" />
       <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={SOFT}>
         <span className="chip bg-accent-soft text-accent-ink">
           <Icon name="sparkle" size={13} /> With an AI summary for every board
@@ -274,6 +299,20 @@ function Landing() {
           transition={{ duration: 6, repeat: Infinity }}
         />
         <div className="relative grid grid-cols-3 gap-3 rounded-[28px] border border-line bg-paper p-4 shadow-[var(--shadow-pop)]">
+          <BlueprintReveal>
+            <span className="absolute inset-4 grid grid-cols-3 gap-3">
+              {cols.map((col) => (
+                <span key={col.title} className="bp-line block rounded-[18px] p-2.5">
+                  <span className="bp-label block">{col.title}</span>
+                  {col.cards.map((t) => (
+                    <span key={t} className="bp-line mt-2 block rounded-xl p-2 text-[10px]">
+                      {t}
+                    </span>
+                  ))}
+                </span>
+              ))}
+            </span>
+          </BlueprintReveal>
           {cols.map((col, ci) => (
             <div key={col.title} className="column rounded-[18px] p-2.5" style={{ "--col": PALETTE[col.color] }}>
               <p className="mb-2 flex items-center gap-1.5 text-xs font-bold">
