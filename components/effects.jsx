@@ -134,62 +134,6 @@ export function BlueprintReveal({ children }) {
 }
 
 /**
- * Card tilt: one listener on the board scroller (not one per card) tips the card under the pointer toward it
- * in 3D and moves a soft light across it (--tx, --ty, --sx, --sy on its .tilt wrapper). The wrapper sits
- * inside the drag handle, so the drag library never measures a tilted element. Capable desktops only;
- * `pausedRef.current` true (a drag) flattens every card.
- */
-export function useCardTilt(scrollerRef, { pausedRef, ready = true } = {}) {
-  useEffect(() => {
-    const root = scrollerRef.current;
-    if (!ready || !root || tier() !== "high" || !matchMedia("(hover: hover) and (pointer: fine)").matches) return;
-    let current = null;
-    let raf = 0;
-    let last = null;
-    const flatten = (el) => {
-      el.style.removeProperty("--tx");
-      el.style.removeProperty("--ty");
-      el.removeAttribute("data-tilt");
-    };
-    const apply = () => {
-      raf = 0;
-      const e = last;
-      const el = pausedRef?.current ? null : e.target.closest?.(".tilt");
-      if (current && current !== el) flatten(current);
-      current = el;
-      if (!el) return;
-      const r = el.getBoundingClientRect();
-      const x = (e.clientX - r.left) / r.width; // 0..1 across the card
-      const y = (e.clientY - r.top) / r.height;
-      el.style.setProperty("--tx", ((0.5 - y) * 7).toFixed(2)); // tip up to about 3.5 degrees
-      el.style.setProperty("--ty", ((x - 0.5) * 9).toFixed(2));
-      el.style.setProperty("--sx", `${(x * 100).toFixed(1)}%`);
-      el.style.setProperty("--sy", `${(y * 100).toFixed(1)}%`);
-      el.setAttribute("data-tilt", "on");
-    };
-    const move = (e) => {
-      last = e;
-      if (!raf) raf = requestAnimationFrame(apply); // at most one update per frame
-    };
-    const leave = () => {
-      cancelAnimationFrame(raf);
-      raf = 0;
-      if (current) flatten(current);
-      current = null;
-    };
-    root.addEventListener("pointermove", move, { passive: true });
-    root.addEventListener("pointerleave", leave);
-    root.addEventListener("pointerdown", leave); // a press may start a drag: stand the card up first
-    return () => {
-      leave();
-      root.removeEventListener("pointermove", move);
-      root.removeEventListener("pointerleave", leave);
-      root.removeEventListener("pointerdown", leave);
-    };
-  }, [ready]); // eslint-disable-line react-hooks/exhaustive-deps -- refs are stable
-}
-
-/**
  * Jelly scroll: while `source` scrolls (the window when no sourceRef), writes a springy --jelly value
  * (px, about ±12) on `target`. Widgets with .jelly-x / .jelly-y read it, so they lag and wobble back.
  * No loop runs unless something scrolled. `pausedRef.current` true (a card being dragged) freezes it at 0.

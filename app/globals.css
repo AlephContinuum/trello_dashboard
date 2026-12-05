@@ -333,31 +333,26 @@
   .jelly-x {
     transform: translateX(calc(var(--jelly, 0) * var(--lag, 1) * 0.5px)) skewX(calc(var(--jelly, 0) * var(--lag, 1) * -0.12deg));
   }
-  /* Card tilt: tips toward the pointer, with a soft light that follows it (useCardTilt sets the vars) */
-  .tilt {
-    position: relative;
-    transform: perspective(700px) rotateX(calc(var(--tx, 0) * 1deg)) rotateY(calc(var(--ty, 0) * 1deg));
-    transition: transform 0.35s var(--ease-out-soft);
+  /* Card face: shape changes ease with a slight overshoot (individual translate/scale/rotate, all 2D) */
+  .card-face {
+    transition:
+      translate 0.32s var(--ease-spring),
+      scale 0.32s var(--ease-spring),
+      rotate 0.32s var(--ease-spring),
+      border-radius 0.32s var(--ease-out-soft),
+      background-color 0.25s ease,
+      border-color 0.25s ease,
+      box-shadow 0.2s ease;
   }
-  .tilt[data-tilt="on"] {
-    transition-duration: 0.08s;
+  .card-body {
+    display: grid;
+    grid-template-rows: 1fr;
+    transition: grid-template-rows 0.3s var(--ease-out-soft), opacity 0.2s ease;
   }
-  .tilt::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    pointer-events: none;
-    opacity: 0;
-    background: radial-gradient(circle at var(--sx, 50%) var(--sy, 50%), rgb(255 255 255 / 0.55), transparent 45%),
-      radial-gradient(circle at var(--sx, 50%) var(--sy, 50%), color-mix(in srgb, var(--glow, #7c5cff) 14%, transparent), transparent 70%);
-    mix-blend-mode: soft-light;
-    transition: opacity 0.25s ease;
+  .card-body > div {
+    min-height: 0;
+    overflow: hidden;
   }
-  .tilt[data-tilt="on"]::after {
-    opacity: 1;
-  }
-
   /* The list under a dragged card breathes in its own colour (box-shadow only: no transform on lists) */
   .drop-glow {
     animation: drop-glow 1.1s ease-in-out infinite;
@@ -368,12 +363,26 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .tilt {
-      transform: none;
-    }
     .jelly-x,
     .jelly-y {
       transform: none;
     }
   }
+}
+
+/* Outside the layers on purpose: the token must beat the card's own utility classes (bg-paper, rounded-[14px]) */
+/* While carried, the card folds into a round token around the pointer, tinted by the list below it */
+.card-face[data-shape="token"] {
+  translate: 0 calc(var(--oy, 50%) - 50%); /* % of its own height: centred on the grab point */
+  transform-origin: var(--ox, 50%) 50%;
+  scale: 0.94;
+  rotate: -3deg;
+  border-radius: 22px;
+  border-color: var(--shape);
+  background-color: color-mix(in srgb, var(--shape) 14%, white);
+  box-shadow: var(--shadow-pop), 0 0 0 4px color-mix(in srgb, var(--shape) 22%, transparent);
+}
+.card-face[data-shape="token"] .card-body {
+  grid-template-rows: 0fr;
+  opacity: 0;
 }

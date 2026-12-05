@@ -9,7 +9,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { moveCard, LIMITS, PRIORITIES, cardStatus, isDoneList, renameList, todayLocal } from "@lib/board";
 import Avatar, { displayName } from "@components/Avatar";
 import AiText from "@components/AiText";
-import { useCardTilt, useJelly } from "@components/effects";
+import { useJelly } from "@components/effects";
 import {
   AnimatedNumber,
   CloseButton,
@@ -54,8 +54,36 @@ export default function Board({ id }) {
   const dragging = useRef(false); // freezes the jelly while a card is dragged
   const version = useRef(null); // updatedAt of the last save we know about, so others' newer saves aren't overwritten
   useJelly(scroller, { axis: "x", sourceRef: scroller, pausedRef: dragging, ready: status === "ready" });
-  useCardTilt(scroller, { pausedRef: dragging, ready: status === "ready" });
   const [landed, setLanded] = useState(null); // id of the card that just dropped, for its squish
+  // Where the pointer grabbed a card, so its drag token folds up around the pointer (--ox, --oy on the card face)
+  useEffect(() => {
+    const root = scroller.current;
+    if (status !== "ready" || !root) return;
+    const grab = (e) => {
+      const face = e.target.closest?.("[data-rfd-drag-handle-draggable-id]")?.querySelector(".card-face");
+      if (!face) return;
+      const r = face.getBoundingClientRect();
+      face.style.setProperty("--ox", `${Math.round(e.clientX - r.left)}px`);
+      face.style.setProperty("--oy", `${Math.round(e.clientY - r.top)}px`);
+    };
+    // A keyboard drag has no pointer: fold around the card's top instead of a stale grab point
+    const key = (e) => {
+      const face = e.target.closest?.("[data-rfd-drag-handle-draggable-id]")?.querySelector(".card-face");
+      face?.style.removeProperty("--ox");
+      face?.style.removeProperty("--oy");
+    };
+    root.addEventListener("pointerdown", grab);
+    root.addEventListener("keydown", key);
+    return () => {
+      root.removeEventListener("pointerdown", grab);
+      root.removeEventListener("keydown", key);
+    };
+  }, [status]);
+  // The colour of the list a dragged card is over: its token takes that colour
+  const listColor = (listId) => {
+    const k = board?.lists.findIndex((l) => l.id === listId) ?? -1;
+    return k < 0 ? null : isDoneList(board.lists[k]) ? "#12b76a" : colOf(k);
+  };
 
   useEffect(() => {
     fetch(`/api/boards/${id}`)
@@ -482,14 +510,16 @@ export default function Board({ id }) {
                                 className={`block cursor-pointer rounded-[14px] outline-offset-2 ${snapshot.isDragging ? "" : "jelly-x"}`}
                                 style={{ "--lag": 0.7 + (i % 4) * 0.18 }}
                               >
-                                {/* Tilt and the landing squish live on this inner wrapper (see useCardTilt) */}
-                                <div className={`tilt rounded-[14px] ${landed === card.id ? "animate-land" : ""}`} style={{ "--glow": color }}>
+                                {/* The landing squish lives on this inner wrapper, never on the li the drag library moves */}
+                                <div className={`rounded-[14px] ${landed === card.id ? "animate-land" : ""}`}>
                                   <CardFace
                                     card={card}
                                     done={isDone}
                                     today={today}
                                     assignee={person(card.assignee)}
                                     dragging={snapshot.isDragging}
+                                    // While carried it is a token in the colour of the list below; it unfolds as it drops
+                                    shape={snapshot.isDragging && !snapshot.isDropAnimating ? listColor(snapshot.draggingOver) ?? color : null}
                                     color={color}
                                     roomForCheck={canEdit && hasDone && !isDone}
                                   />
@@ -610,7 +640,7 @@ function PriorityGlyph({ priority }) {
  * The visible card. Lift, tilt and entrance animate this inner layer only;
  * the <li> around it belongs to the drag library and must not be transformed.
  */
-function CardFace({ card, done, today, assignee, dragging, color, roomForCheck }) {
+function CardFace({ card, done, today, assignee, dragging, shape, color, roomForCheck }) {
   const s = cardStatus(card, done, today);
   const priority = card.priority ?? "normal";
   const chip = (key, tone, text) => (
@@ -628,12 +658,13 @@ function CardFace({ card, done, today, assignee, dragging, color, roomForCheck }
 
   return (
     <div
-      className={`animate-rise relative overflow-hidden rounded-[14px] border bg-paper px-3.5 py-3 text-sm transition-[transform,box-shadow,border-color] duration-200 ease-[var(--ease-out-soft)] ${
+      data-shape={shape ? "token" : undefined}
+      className={`card-face animate-rise relative overflow-hidden rounded-[14px] border bg-paper px-3.5 py-3 text-sm ${
         dragging
-          ? "-rotate-2 scale-[1.04] border-transparent shadow-[var(--shadow-pop)]"
+          ? "border-transparent"
           : "border-line shadow-[var(--shadow-sticker)] group-hover:-translate-y-0.5 group-hover:border-line-strong group-hover:shadow-[var(--shadow-lift)]"
       }`}
-      style={dragging ? { outline: `2px solid ${color}` } : undefined}
+      style={shape ? { "--shape": shape } : undefined}
     >
       {PRIORITY_STRIPE[priority] && !done && (
         <span className="absolute inset-y-2 left-0 w-1 rounded-r-full" style={{ background: PRIORITY_STRIPE[priority] }} aria-hidden="true" />
@@ -646,6 +677,9 @@ function CardFace({ card, done, today, assignee, dragging, color, roomForCheck }
         )}
         <span className={`block min-w-0 flex-1 font-semibold break-words ${done ? "text-ink-mute" : "text-ink"} ${roomForCheck ? "pr-7" : ""}`}>{card.title}</span>
       </div>
+      {/* The body folds away while the card is carried as a token */}
+      <div className="card-body">
+        <div>
       {card.description && <span className="mt-1 line-clamp-2 block text-xs leading-relaxed text-ink-mute">{card.description}</span>}
       {(chips.length > 0 || assignee || priority !== "normal") && (
         <span className="mt-2.5 flex flex-wrap items-center gap-1.5">
@@ -658,6 +692,8 @@ function CardFace({ card, done, today, assignee, dragging, color, roomForCheck }
           )}
         </span>
       )}
+        </div>
+      </div>
     </div>
   );
 }
