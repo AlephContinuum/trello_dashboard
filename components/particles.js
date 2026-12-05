@@ -1,4 +1,4 @@
-// Particle Scatter: the page's dot-grid floor, redrawn on the GPU so the cursor can sweep through it.
+// Particle Scatter: the page's dot-grid floor, redrawn on the GPU across the whole viewport so the cursor can sweep through it.
 // Loaded with import() only on capable desktops (see ParticleField), so phones never download three.js.
 //
 // At rest the particles sit exactly on the floor's 22 px dots, so the hero looks like the rest of the page.
@@ -15,11 +15,12 @@ const HALF = GRID / 2;
 const TRAIL = 10;
 const PALETTE = ["#7c5cff", "#ff7a45", "#10a99b", "#f2b100", "#ff5c9d", "#3b8cff"];
 const REST_ALPHA = 0.07; // the floor dots: rgb(23 19 31 / 0.07)
-const MAX_POINTS = 12000; // hard cap; a 1600×420 hero needs about 5,600 (see the benchmark note in ParticleField)
+const MAX_POINTS = 14000; // hard cap; a 1440×900 viewport needs about 11,000 (see the benchmark note in ParticleField)
 
 const vertexShader = /* glsl */ `
   uniform vec3 uTrail[${TRAIL}];
   uniform vec2 uRes;
+  uniform vec2 uShift;
   uniform float uIntro;
   uniform float uPx;
   attribute float aRest;
@@ -30,7 +31,7 @@ const vertexShader = /* glsl */ `
   varying vec3 vHue;
 
   void main() {
-    vec2 p = position.xy;
+    vec2 p = position.xy + uShift; // follow the page scroll, so dots stay on the floor grid
     vec2 push = vec2(0.0);
     float energy = 0.0;
     for (int i = 0; i < ${TRAIL}; i++) {
@@ -91,6 +92,7 @@ export function startParticles(box) {
     uniforms: {
       uTrail: { value: trail },
       uRes: { value: new Vector2(1, 1) },
+      uShift: { value: new Vector2(0, 0) },
       uIntro: { value: 0 },
       uPx: { value: dpr },
       uInk: { value: new Color("#17131f") },
@@ -111,24 +113,23 @@ export function startParticles(box) {
   let floorCount = 0; // dots that match the page floor; always drawn
   let extraCount = 0; // half-grid dots that only show while scattered; the benchmark may drop some
 
-  // Lay the dots on the page's grid: the floor dots sit at 11 + 22n px from the document's top-left corner
+  // The layer is fixed to the viewport. The floor dots sit at 11 + 22n px from the document's top-left corner,
+  // a pattern that repeats every 22 px, so the dots are laid for scroll 0 (one cell extra on each side)
+  // and shifted by the scroll modulo 22: the page scrolls, the dots move with the floor, nothing is rebuilt.
+  const follow = () => material.uniforms.uShift.value.set(-(window.scrollX % GRID), -(window.scrollY % GRID));
   const build = () => {
     const w = box.clientWidth;
     const h = box.clientHeight;
     if (!w || !h) return;
     renderer.setSize(w, h, false);
     material.uniforms.uRes.value.set(w, h);
-    const r = box.getBoundingClientRect();
-    const left = r.left + window.scrollX;
-    const top = r.top + window.scrollY;
+    follow();
     const floor = [];
     const extra = [];
-    const firstX = Math.ceil(left / HALF) * HALF;
-    const firstY = Math.ceil(top / HALF) * HALF;
-    for (let y = firstY; y < top + h; y += HALF) {
-      for (let x = firstX; x < left + w; x += HALF) {
+    for (let y = HALF; y < h + GRID; y += HALF) {
+      for (let x = HALF; x < w + GRID; x += HALF) {
         const onFloor = Math.round(x / HALF) % 2 === 1 && Math.round(y / HALF) % 2 === 1;
-        (onFloor ? floor : extra).push(x - left, y - top);
+        (onFloor ? floor : extra).push(x, y);
       }
     }
     // Shuffle the extras so dropping the tail (benchmark) thins them evenly
@@ -176,7 +177,7 @@ export function startParticles(box) {
     raf = 0;
     const dt = last ? Math.min(now - last, 64) : 16.7;
     last = now;
-    if (deltas.length < 90) deltas.push(dt);
+    if (deltas.length < 60) deltas.push(dt); // the intro alone runs about 84 frames
     intro = Math.min(1, intro + dt / 1400);
     material.uniforms.uIntro.value = 1 - (1 - intro) ** 3;
     let active = intro < 1;
@@ -186,7 +187,7 @@ export function startParticles(box) {
       if (t.z) active = true;
     }
     renderer.render(scene, camera);
-    if (deltas.length === 90) benchmark();
+    if (deltas.length === 60) benchmark();
     if (active && visible) raf = requestAnimationFrame(frame);
     else last = 0;
   };
@@ -197,8 +198,8 @@ export function startParticles(box) {
   // If this GPU can't hold ~60 fps, draw fewer of the extra dots. The floor dots are never dropped.
   const benchmark = () => {
     deltas.push(Infinity); // run once
-    const sorted = deltas.slice(0, 90).sort((a, b) => a - b);
-    const median = sorted[45];
+    const sorted = deltas.slice(1, 60).sort((a, b) => a - b); // skip the first frame: it includes setup
+    const median = sorted[29];
     box.dataset.frameMs = median.toFixed(1);
     if (median > 20) {
       extraCount = Math.floor(extraCount / (median > 33 ? 4 : 2));
@@ -238,14 +239,27 @@ export function startParticles(box) {
   });
   ro.observe(box);
 
+  let scrollFrame = 0;
+  const onScroll = () => {
+    follow();
+    if (!raf && !scrollFrame)
+      scrollFrame = requestAnimationFrame(() => {
+        scrollFrame = 0;
+        renderer.render(scene, camera);
+      });
+  };
+
   build();
   window.addEventListener("pointermove", onMove, { passive: true });
+  window.addEventListener("scroll", onScroll, { passive: true });
   document.addEventListener("visibilitychange", onVisibility);
   kick();
 
   return () => {
     cancelAnimationFrame(raf);
+    cancelAnimationFrame(scrollFrame);
     window.removeEventListener("pointermove", onMove);
+    window.removeEventListener("scroll", onScroll);
     document.removeEventListener("visibilitychange", onVisibility);
     io.disconnect();
     ro.disconnect();

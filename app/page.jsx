@@ -77,9 +77,9 @@ export default function Home() {
 
   return (
     <section ref={page} className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-8 lg:py-10">
-      {/* Greeting + quick create, over the particle floor */}
-      <div className="relative isolate flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-        <ParticleField className="-inset-x-4 -top-8 -bottom-8 sm:-inset-x-8 lg:-top-10" />
+      <ParticleField />
+      {/* Greeting + quick create */}
+      <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
         <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={SOFT}>
           <p className="eyebrow">{new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}</p>
           <h1 className="mt-1 text-4xl font-extrabold tracking-[-0.03em] sm:text-5xl">
@@ -268,8 +268,8 @@ function Landing() {
     { title: "Done", color: 2, cards: ["Sign in with Google", "Get a sample board"] },
   ];
   return (
-    <section className="relative isolate mx-auto grid w-full max-w-6xl flex-1 items-center gap-12 px-4 py-10 sm:px-8 lg:grid-cols-2">
-      <ParticleField className="inset-0" />
+    <section className="mx-auto grid w-full max-w-6xl flex-1 items-center gap-12 px-4 py-10 sm:px-8 lg:grid-cols-2">
+      <ParticleField />
       <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={SOFT}>
         <span className="chip bg-accent-soft text-accent-ink">
           <Icon name="sparkle" size={13} /> With an AI summary for every board

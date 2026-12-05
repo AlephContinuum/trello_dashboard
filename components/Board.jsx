@@ -9,7 +9,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { moveCard, LIMITS, PRIORITIES, cardStatus, isDoneList, renameList, todayLocal } from "@lib/board";
 import Avatar, { displayName } from "@components/Avatar";
 import AiText from "@components/AiText";
-import { useJelly } from "@components/effects";
+import { useCardTilt, useJelly } from "@components/effects";
 import {
   AnimatedNumber,
   CloseButton,
@@ -54,6 +54,8 @@ export default function Board({ id }) {
   const dragging = useRef(false); // freezes the jelly while a card is dragged
   const version = useRef(null); // updatedAt of the last save we know about, so others' newer saves aren't overwritten
   useJelly(scroller, { axis: "x", sourceRef: scroller, pausedRef: dragging, ready: status === "ready" });
+  useCardTilt(scroller, { pausedRef: dragging, ready: status === "ready" });
+  const [landed, setLanded] = useState(null); // id of the card that just dropped, for its squish
 
   useEffect(() => {
     fetch(`/api/boards/${id}`)
@@ -388,6 +390,10 @@ export default function Board({ id }) {
         onDragEnd={(result) => {
           dragging.current = false;
           onDragEnd(result);
+          if (result.destination) {
+            setLanded(result.draggableId);
+            setTimeout(() => setLanded((id) => (id === result.draggableId ? null : id)), 700);
+          }
         }}
       >
         <div ref={scroller} className="soft-scroll flex flex-1 items-start gap-4 overflow-x-auto px-4 pt-5 pb-10 sm:px-8">
@@ -441,7 +447,7 @@ export default function Board({ id }) {
                       ref={provided.innerRef}
                       {...provided.droppableProps}
                       // min-h-14: an empty list still has a card-sized drop zone
-                      className="min-h-14 space-y-2 rounded-2xl p-0.5 transition-colors"
+                      className={`min-h-14 space-y-2 rounded-2xl p-0.5 transition-colors ${snapshot.isDraggingOver ? "drop-glow" : ""}`}
                       style={
                         snapshot.isDraggingOver
                           ? { background: `color-mix(in srgb, ${color} 14%, transparent)`, outline: `2px dashed ${color}`, outlineOffset: 2 }
@@ -476,15 +482,18 @@ export default function Board({ id }) {
                                 className={`block cursor-pointer rounded-[14px] outline-offset-2 ${snapshot.isDragging ? "" : "jelly-x"}`}
                                 style={{ "--lag": 0.7 + (i % 4) * 0.18 }}
                               >
-                                <CardFace
-                                  card={card}
-                                  done={isDone}
-                                  today={today}
-                                  assignee={person(card.assignee)}
-                                  dragging={snapshot.isDragging}
-                                  color={color}
-                                  roomForCheck={canEdit && hasDone && !isDone}
-                                />
+                                {/* Tilt and the landing squish live on this inner wrapper (see useCardTilt) */}
+                                <div className={`tilt rounded-[14px] ${landed === card.id ? "animate-land" : ""}`} style={{ "--glow": color }}>
+                                  <CardFace
+                                    card={card}
+                                    done={isDone}
+                                    today={today}
+                                    assignee={person(card.assignee)}
+                                    dragging={snapshot.isDragging}
+                                    color={color}
+                                    roomForCheck={canEdit && hasDone && !isDone}
+                                  />
+                                </div>
                               </div>
                               {canEdit && hasDone && !isDone && !snapshot.isDragging && (
                                 <button

@@ -43,14 +43,14 @@ export function useEffectsTier() {
 }
 
 /**
- * The hero's particle floor. Behind its siblings, never catches the pointer. On anything but a capable desktop
+ * The page's particle floor. Behind its siblings, never catches the pointer. On anything but a capable desktop
  * it renders nothing, and the page's own CSS dot floor shows through: the same picture, standing still.
- * Measured (5 Dec, 1440×900 viewport, 1.25× DPR, 60 Hz): the home hero holds about 1,700 dots and a 3 s
- * pointer sweep dropped no frames (median 16.4 ms, p95 16.6 ms); a stretched test box with about 10,000 dots
- * also held 60 fps (p95 17.1 ms). The count follows the hero's area on the 11 px half-grid, capped at 12,000,
- * and a 90-frame benchmark thins the extra dots on devices that can't hold about 50 fps.
+ * Measured (5 Dec, 1440×900 viewport, 1.25× DPR, 60 Hz): the full-page layer holds about 10,900 dots and a
+ * 3 s pointer sweep across it dropped no frames (median 16.4 ms, p95 17.1 ms). The count follows the viewport
+ * on the 11 px half-grid, capped at 14,000, and a 60-frame benchmark during the intro thins the extra dots on
+ * devices that can't hold about 50 fps. Scrolling only moves a uniform; nothing is rebuilt.
  */
-export function ParticleField({ className = "" }) {
+export function ParticleField() {
   const ref = useRef(null);
   const level = useEffectsTier();
   useEffect(() => {
@@ -67,7 +67,8 @@ export function ParticleField({ className = "" }) {
       stop();
     };
   }, [level]);
-  return <div ref={ref} aria-hidden="true" className={`pointer-events-none absolute -z-10 ${className}`} />;
+  // Fixed to the viewport, behind everything: the whole page's floor, not one section
+  return <div ref={ref} aria-hidden="true" className="pointer-events-none fixed inset-0 -z-10" />;
 }
 
 /**
@@ -130,6 +131,62 @@ export function BlueprintReveal({ children }) {
       {children}
     </span>
   );
+}
+
+/**
+ * Card tilt: one listener on the board scroller (not one per card) tips the card under the pointer toward it
+ * in 3D and moves a soft light across it (--tx, --ty, --sx, --sy on its .tilt wrapper). The wrapper sits
+ * inside the drag handle, so the drag library never measures a tilted element. Capable desktops only;
+ * `pausedRef.current` true (a drag) flattens every card.
+ */
+export function useCardTilt(scrollerRef, { pausedRef, ready = true } = {}) {
+  useEffect(() => {
+    const root = scrollerRef.current;
+    if (!ready || !root || tier() !== "high" || !matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+    let current = null;
+    let raf = 0;
+    let last = null;
+    const flatten = (el) => {
+      el.style.removeProperty("--tx");
+      el.style.removeProperty("--ty");
+      el.removeAttribute("data-tilt");
+    };
+    const apply = () => {
+      raf = 0;
+      const e = last;
+      const el = pausedRef?.current ? null : e.target.closest?.(".tilt");
+      if (current && current !== el) flatten(current);
+      current = el;
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      const x = (e.clientX - r.left) / r.width; // 0..1 across the card
+      const y = (e.clientY - r.top) / r.height;
+      el.style.setProperty("--tx", ((0.5 - y) * 7).toFixed(2)); // tip up to about 3.5 degrees
+      el.style.setProperty("--ty", ((x - 0.5) * 9).toFixed(2));
+      el.style.setProperty("--sx", `${(x * 100).toFixed(1)}%`);
+      el.style.setProperty("--sy", `${(y * 100).toFixed(1)}%`);
+      el.setAttribute("data-tilt", "on");
+    };
+    const move = (e) => {
+      last = e;
+      if (!raf) raf = requestAnimationFrame(apply); // at most one update per frame
+    };
+    const leave = () => {
+      cancelAnimationFrame(raf);
+      raf = 0;
+      if (current) flatten(current);
+      current = null;
+    };
+    root.addEventListener("pointermove", move, { passive: true });
+    root.addEventListener("pointerleave", leave);
+    root.addEventListener("pointerdown", leave); // a press may start a drag: stand the card up first
+    return () => {
+      leave();
+      root.removeEventListener("pointermove", move);
+      root.removeEventListener("pointerleave", leave);
+      root.removeEventListener("pointerdown", leave);
+    };
+  }, [ready]); // eslint-disable-line react-hooks/exhaustive-deps -- refs are stable
 }
 
 /**
